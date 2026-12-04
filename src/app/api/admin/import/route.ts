@@ -1,124 +1,59 @@
-import { sql } from "drizzle-orm";
+import { createHash, randomUUID } from "node:crypto";
 import { type NextRequest, NextResponse } from "next/server";
 
-import { db } from "@/db/client";
-import { meets, sources, standards } from "@/db/schema";
-import { isAdminRequest } from "@/lib/admin-auth";
-import { BadRequestError } from "@/lib/errors";
-import { buildImportPreview, validateAdminImportRequest } from "@/lib/import-service";
+import { isAdminRequest, isSameOriginAdminRequest } from "@/lib/admin-auth";
+import { parseExpectedVersion, revisionApiError } from "@/lib/admin-revision-service";
+import { prepareImport, validateAdminImportRequest } from "@/lib/import-service";
+import { RevisionError, stageStandardRevision } from "@/lib/standard-revisions";
 
 export async function POST(request: NextRequest) {
+  if (!isAdminRequest(request)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
+  if (!isSameOriginAdminRequest(request)) return NextResponse.json({ error: "管理画面から操作してください。" }, { status: 403 });
   try {
-    if (!isAdminRequest(request)) {
-      return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
-    }
-
     const body = await request.json();
     const input = validateAdminImportRequest(body);
-    const preview = await buildImportPreview(input);
-
-    if (!preview.source) {
-      return NextResponse.json(
-        {
-          error: "source information is invalid.",
-          errors: preview.errors,
-          counts: preview.counts,
-        },
-        { status: 400 },
-      );
+    const expectedVersion = parseExpectedVersion(body?.expectedVersion);
+    const prepared = await prepareImport(input);
+    const { preview } = prepared;
+    if (body?.expectedEditionId !== preview.meet.editionId || expectedVersion !== preview.meet.editionVersion) {
+      throw new RevisionError("conflict", "大会版が変更されました。プレビューをやり直してください。");
     }
-
-    const rowsToWrite = preview.normalizedRows.filter((row) => row.status !== "skip");
-
-    let meetId: string | null = null;
-    let sourceId: string | null = null;
-
-    await db.transaction(async (tx) => {
-      const upsertedMeet = await tx
-        .insert(meets)
-        .values({
-          level: input.level,
-          season: input.season,
-          course: input.course,
-          name: input.meetName,
-          meetDate: preview.meet.meet_date,
-          meetEndDate: preview.meet.meet_date_end,
-          metadataJson: input.meetMetadata,
-        })
-        .onConflictDoUpdate({
-          target: [meets.level, meets.season, meets.course, meets.name],
-          set: {
-            meetDate: preview.meet.meet_date,
-            meetEndDate: preview.meet.meet_date_end,
-            metadataJson: input.meetMetadata,
-            updatedAt: sql`now()`,
-          },
-        })
-        .returning({ id: meets.id });
-
-      meetId = upsertedMeet[0]?.id ?? null;
-      if (!meetId) {
-        throw new Error("Failed to upsert meet.");
-      }
-      const ensuredMeetId = meetId;
-
-      const insertedSource = await tx
-        .insert(sources)
-        .values({
-          title: preview.source!.title,
-          url: preview.source!.url,
-          pagesJson: preview.source!.pages,
-        })
-        .returning({ id: sources.id });
-
-      sourceId = insertedSource[0]?.id ?? null;
-
-      if (rowsToWrite.length > 0) {
-        await tx
-          .insert(standards)
-          .values(
-            rowsToWrite.map((row) => ({
-              meetId: ensuredMeetId,
-              gender: row.gender,
-              ageMin: row.age_min,
-              ageMax: row.age_max,
-              eventCode: row.event_code,
-              timeMs: row.time_ms,
-              sourceId,
-            })),
-          )
-          .onConflictDoUpdate({
-            target: [
-              standards.meetId,
-              standards.gender,
-              standards.ageMin,
-              standards.ageMax,
-              standards.eventCode,
-            ],
-            set: {
-              timeMs: sql`excluded.time_ms`,
-              sourceId,
-              updatedAt: sql`now()`,
-            },
-          });
-      }
+    if (preview.errors.length > 0) {
+      return NextResponse.json({ error: "取込行の誤りを修正してください。", errors: preview.errors, counts: preview.counts }, { status: 400 });
+    }
+    const imported = Buffer.from(input.jsonText, "utf8");
+    const original = input.original && Buffer.from(input.original.bodyBase64, "base64");
+    const recordedAt = new Date().toISOString();
+    const sourceId = randomUUID();
+    const evidence = input.original && original ? [{
+      ...preview.source, id: sourceId, mediaType: input.original.mediaType,
+      recordedAt, bodyBase64: input.original.bodyBase64, sha256: createHash("sha256").update(original).digest("hex"),
+      verification: { kind: "manual_original", fileName: input.original.title },
+    }, {
+      title: "取込用 JSON", url: null, pages: null, mediaType: "application/json",
+      recordedAt, bodyBase64: imported.toString("base64"), sha256: createHash("sha256").update(imported).digest("hex"),
+      verification: { kind: "manual_transcription" },
+    }] : [{ ...preview.source, id: sourceId, recordedAt }, {
+      title: `取込用 JSON（${preview.source.title}）`, url: null, pages: null,
+      recordedAt, sha256: createHash("sha256").update(imported).digest("hex"),
+      bodyBase64: imported.toString("base64"), mediaType: "application/json",
+      verification: { kind: "manual_transcription" },
+    }];
+    const revision = await stageStandardRevision({
+      ...(prepared.edition ? { editionId: prepared.edition.id } : { edition: prepared.identity }),
+      expectedVersion, origin: "manual", actor: "admin", reason: "管理画面から対象水路の公式標準記録を取込",
+      effectiveOn: input.effectiveOn,
+      rows: prepared.rows.map((row) => row.course === input.course ? { ...row, sourceId } : row),
+      members: [prepared.member],
+      evidence,
     });
 
     return NextResponse.json({
-      meetId,
-      counts: preview.counts,
-      errors: preview.errors,
-      sourceId,
-    });
+      meetId: revision.members.find((member) => member.course === input.course)?.id ?? null,
+      editionId: revision.editionId, revisionId: revision.id,
+      counts: preview.counts, errors: preview.errors,
+    }, { status: 201 });
   } catch (error) {
-    if (error instanceof SyntaxError || error instanceof BadRequestError) {
-      return NextResponse.json(
-        { error: error.message || "Invalid request body." },
-        { status: 400 },
-      );
-    }
-
-    console.error(error);
-    return NextResponse.json({ error: "Internal server error." }, { status: 500 });
+    return revisionApiError(error);
   }
 }

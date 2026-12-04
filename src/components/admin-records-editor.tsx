@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 
 import {
@@ -21,6 +22,9 @@ const ADMIN_TOKEN_HEADER = "x-admin-token";
 type MeetSummary = {
   id: string;
   name: string;
+  editionVersion: number;
+  district: string | null;
+  venue: string | null;
   season: number;
   course: Course;
   meet_date: string | null;
@@ -38,11 +42,17 @@ type MeetDetailRecord = {
   event_code: string;
   time: string;
   time_ms: number;
+  region: string | null;
+  grade_min: number | null;
+  grade_max: number | null;
 };
 
 type MeetDetail = {
   id: string;
   level: StandardLevel;
+  editionVersion: number;
+  district: string | null;
+  venue: string | null;
   season: number;
   course: Course;
   name: string;
@@ -54,6 +64,9 @@ type MeetDetail = {
 
 type EditableRecord = {
   id: string;
+  region: string | null;
+  grade_min: number | null;
+  grade_max: number | null;
   gender: Gender;
   age_min: string;
   age_max: string;
@@ -77,9 +90,16 @@ type Props = {
 
 const LEVEL_LABELS: Record<StandardLevel, string> = {
   national: "全国レベル",
-  kyushu: "九州レベル",
+  kyushu: "地区大会",
   kagoshima: "県レベル（鹿児島）",
 };
+
+const DISTRICTS: Record<string, string> = {
+  hokkaido: "北海道", tohoku: "東北", kanto: "関東", hokuriku: "北陸", shinetsu: "信越",
+  tokai: "東海", kinki: "近畿", chugoku: "中国", shikoku: "四国", kyushu: "九州",
+};
+
+type CandidateResponse = { editionId?: string; revisionId?: string; error?: string };
 
 const GENDER_LABELS: Record<Gender, string> = {
   M: "男子",
@@ -136,6 +156,9 @@ function validateRecordInput(record: NewRecord | EditableRecord): string | null 
 function toEditable(record: MeetDetailRecord): EditableRecord {
   return {
     id: record.id,
+    region: record.region,
+    grade_min: record.grade_min,
+    grade_max: record.grade_max,
     gender: record.gender,
     age_min: String(record.age_min),
     age_max: String(record.age_max),
@@ -218,21 +241,19 @@ export function AdminRecordsEditor({
   const [addingRecord, setAddingRecord] = useState(false);
 
   const [newRecord, setNewRecord] = useState<NewRecord>(newRecordDefault());
-  const [editingMeetLevel, setEditingMeetLevel] = useState<StandardLevel>(defaultLevel);
-  const [editingMeetName, setEditingMeetName] = useState("");
-  const [editingSeason, setEditingSeason] = useState("");
   const [editingMeetDate, setEditingMeetDate] = useState("");
   const [editingMeetDateEnd, setEditingMeetDateEnd] = useState("");
   const [editingMetadataText, setEditingMetadataText] = useState("");
 
   const [listError, setListError] = useState<string | null>(null);
   const [editorError, setEditorError] = useState<string | null>(null);
-  const [editorInfo, setEditorInfo] = useState<string | null>(null);
+  const [proofUrl, setProofUrl] = useState("");
+  const [candidate, setCandidate] = useState<CandidateResponse | null>(null);
 
   const loadMeets = async () => {
     setLoadingMeets(true);
     setListError(null);
-    setEditorInfo(null);
+    setCandidate(null);
 
     try {
       const params = new URLSearchParams({
@@ -272,7 +293,7 @@ export function AdminRecordsEditor({
   const loadMeetDetail = async (meetId: string) => {
     setLoadingRecords(true);
     setEditorError(null);
-    setEditorInfo(null);
+    setCandidate(null);
 
     try {
       const response = await fetch(`/api/admin/records/${meetId}`, {
@@ -293,9 +314,6 @@ export function AdminRecordsEditor({
       }
 
       setSelectedMeet(body.meet);
-      setEditingMeetLevel(body.meet.level);
-      setEditingMeetName(body.meet.name);
-      setEditingSeason(String(body.meet.season));
       setEditingMeetDate(body.meet.meet_date ?? "");
       setEditingMeetDateEnd(body.meet.meet_date_end ?? "");
       setEditingMetadataText(formatMetadataForEditor(body.meet.metadata));
@@ -330,18 +348,16 @@ export function AdminRecordsEditor({
 
     setSavingRecordId(record.id);
     setEditorError(null);
-    setEditorInfo(null);
+    setCandidate(null);
 
     try {
       const response = await fetch(`/api/admin/records/${selectedMeet.id}/${record.id}`, {
         method: "PATCH",
         headers: buildHeaders(adminToken, true),
-        body: JSON.stringify(normalizeRecordForApi(record)),
+        body: JSON.stringify({ ...normalizeRecordForApi(record), proofUrl: proofUrl.trim(), expectedVersion: selectedMeet.editionVersion }),
       });
 
-      const body = (await response.json()) as
-        | { record: MeetDetailRecord; error?: string }
-        | { error?: string };
+      const body = (await response.json()) as CandidateResponse;
 
       if (response.status === 401) {
         onUnauthorized();
@@ -352,13 +368,7 @@ export function AdminRecordsEditor({
         throw new Error(body.error ?? "記録の更新に失敗しました。");
       }
 
-      if ("record" in body) {
-        setRecords((prev) =>
-          prev.map((row) => (row.id === record.id ? toEditable(body.record) : row)),
-        );
-      }
-
-      setEditorInfo("記録を更新しました。");
+      setCandidate(body);
     } catch (error) {
       setEditorError(error instanceof Error ? error.message : "記録の更新に失敗しました。");
     } finally {
@@ -371,40 +381,32 @@ export function AdminRecordsEditor({
       return;
     }
 
-    if (!window.confirm("この行を削除しますか？")) {
+    if (!window.confirm("この行の削除候補を作成しますか？")) {
       return;
     }
 
     setDeletingRecordId(recordId);
     setEditorError(null);
-    setEditorInfo(null);
+    setCandidate(null);
 
     try {
-      const response = await fetch(`/api/admin/records/${selectedMeet.id}/${recordId}`, {
+      const response = await fetch(`/api/admin/records/${selectedMeet.id}/${recordId}?expectedVersion=${selectedMeet.editionVersion}`, {
         method: "DELETE",
-        headers: buildHeaders(adminToken),
+        headers: buildHeaders(adminToken, true),
+        body: JSON.stringify({ proofUrl: proofUrl.trim() }),
       });
 
-      const body = (await response.json()) as { error?: string };
+      const body = (await response.json()) as CandidateResponse;
 
       if (response.status === 401) {
         onUnauthorized();
         return;
       }
 
-      if (!response.ok) {
+      if (!response.ok || !body.revisionId) {
         throw new Error(body.error ?? "記録の削除に失敗しました。");
       }
-
-      setRecords((prev) => prev.filter((record) => record.id !== recordId));
-      setMeets((prev) =>
-        prev.map((meet) =>
-          meet.id === selectedMeet.id
-            ? { ...meet, row_count: Math.max(0, meet.row_count - 1) }
-            : meet,
-        ),
-      );
-      setEditorInfo("記録を削除しました。");
+      setCandidate(body);
     } catch (error) {
       setEditorError(error instanceof Error ? error.message : "記録の削除に失敗しました。");
     } finally {
@@ -425,36 +427,26 @@ export function AdminRecordsEditor({
 
     setAddingRecord(true);
     setEditorError(null);
-    setEditorInfo(null);
+    setCandidate(null);
 
     try {
       const response = await fetch(`/api/admin/records/${selectedMeet.id}`, {
         method: "POST",
         headers: buildHeaders(adminToken, true),
-        body: JSON.stringify(normalizeRecordForApi(newRecord)),
+        body: JSON.stringify({ ...normalizeRecordForApi(newRecord), proofUrl: proofUrl.trim(), expectedVersion: selectedMeet.editionVersion }),
       });
 
-      const body = (await response.json()) as
-        | { record: MeetDetailRecord; error?: string }
-        | { error?: string };
+      const body = (await response.json()) as CandidateResponse;
 
       if (response.status === 401) {
         onUnauthorized();
         return;
       }
 
-      if (!response.ok || !("record" in body)) {
+      if (!response.ok || !body.revisionId) {
         throw new Error(body.error ?? "記録の追加に失敗しました。");
       }
-
-      await loadMeetDetail(selectedMeet.id);
-      setMeets((prev) =>
-        prev.map((meet) =>
-          meet.id === selectedMeet.id ? { ...meet, row_count: meet.row_count + 1 } : meet,
-        ),
-      );
-      setNewRecord(newRecordDefault());
-      setEditorInfo("記録を追加しました。");
+      setCandidate(body);
     } catch (error) {
       setEditorError(error instanceof Error ? error.message : "記録の追加に失敗しました。");
     } finally {
@@ -465,7 +457,7 @@ export function AdminRecordsEditor({
   const deleteMeet = async (meet: MeetSummary) => {
     if (
       !window.confirm(
-        `大会「${meet.name}」を削除しますか？\nこの大会に紐づく標準記録（${meet.row_count}件）も削除されます。`,
+        `大会「${meet.name}」の対象水路の記録（${meet.row_count}件）をすべて外す候補を作成しますか？`,
       )
     ) {
       return;
@@ -474,33 +466,26 @@ export function AdminRecordsEditor({
     setDeletingMeetId(meet.id);
     setListError(null);
     setEditorError(null);
-    setEditorInfo(null);
+    setCandidate(null);
 
     try {
-      const response = await fetch(`/api/admin/records/${meet.id}`, {
+      const response = await fetch(`/api/admin/records/${meet.id}?expectedVersion=${meet.editionVersion}`, {
         method: "DELETE",
-        headers: buildHeaders(adminToken),
+        headers: buildHeaders(adminToken, true),
+        body: JSON.stringify({ proofUrl: proofUrl.trim() }),
       });
 
-      const body = (await response.json()) as { deletedMeetId?: string; error?: string };
+      const body = (await response.json()) as CandidateResponse;
 
       if (response.status === 401) {
         onUnauthorized();
         return;
       }
 
-      if (!response.ok) {
+      if (!response.ok || !body.revisionId) {
         throw new Error(body.error ?? "大会の削除に失敗しました。");
       }
-
-      setMeets((prev) => prev.filter((item) => item.id !== meet.id));
-
-      if (selectedMeet?.id === meet.id) {
-        setSelectedMeet(null);
-        setRecords([]);
-      }
-
-      setEditorInfo("大会を削除しました。");
+      setCandidate(body);
     } catch (error) {
       setListError(error instanceof Error ? error.message : "大会の削除に失敗しました。");
     } finally {
@@ -510,18 +495,6 @@ export function AdminRecordsEditor({
 
   const saveMeetInfo = async () => {
     if (!selectedMeet) {
-      return;
-    }
-
-    const normalizedMeetName = editingMeetName.trim();
-    if (normalizedMeetName === "") {
-      setEditorError("大会名を入力してください。");
-      return;
-    }
-
-    const seasonNumber = Number.parseInt(editingSeason.trim(), 10);
-    if (!/^\d{4}$/.test(editingSeason.trim()) || seasonNumber < 1900 || seasonNumber > 3000) {
-      setEditorError("年度は4桁の数値で入力してください。");
       return;
     }
 
@@ -560,62 +533,33 @@ export function AdminRecordsEditor({
 
     setSavingMeet(true);
     setEditorError(null);
-    setEditorInfo(null);
+    setCandidate(null);
 
     try {
       const response = await fetch(`/api/admin/records/${selectedMeet.id}`, {
         method: "PATCH",
         headers: buildHeaders(adminToken, true),
         body: JSON.stringify({
-          level: editingMeetLevel,
-          season: seasonNumber,
-          meet_name: normalizedMeetName,
+          season: selectedMeet.season,
+          expectedVersion: selectedMeet.editionVersion,
           meet_date: normalizedMeetDate,
           meet_date_end: normalizedMeetDateEnd,
           metadata: metadataInput.value,
+          proofUrl: proofUrl.trim(),
         }),
       });
 
-      const body = (await response.json()) as { meet?: MeetDetail; error?: string };
+      const body = (await response.json()) as CandidateResponse;
 
       if (response.status === 401) {
         onUnauthorized();
         return;
       }
 
-      if (!response.ok || !body.meet) {
+      if (!response.ok || !body.revisionId) {
         throw new Error(body.error ?? "大会情報の更新に失敗しました。");
       }
-
-      const updatedMeet = body.meet;
-
-      setSelectedMeet(updatedMeet);
-      setEditingMeetLevel(updatedMeet.level);
-      setEditingMeetName(updatedMeet.name);
-      setEditingSeason(String(updatedMeet.season));
-      setEditingMeetDate(updatedMeet.meet_date ?? "");
-      setEditingMeetDateEnd(updatedMeet.meet_date_end ?? "");
-      setEditingMetadataText(formatMetadataForEditor(updatedMeet.metadata));
-      setMeets((prev) => {
-        if (updatedMeet.level !== level) {
-          return prev.filter((item) => item.id !== updatedMeet.id);
-        }
-
-        return prev.map((item) =>
-          item.id === updatedMeet.id
-            ? {
-                ...item,
-                name: updatedMeet.name,
-                updated_at: updatedMeet.updated_at,
-                season: updatedMeet.season,
-                meet_date: updatedMeet.meet_date,
-                meet_date_end: updatedMeet.meet_date_end,
-                metadata: updatedMeet.metadata,
-              }
-            : item,
-        );
-      });
-      setEditorInfo("大会情報を更新しました。");
+      setCandidate(body);
     } catch (error) {
       setEditorError(error instanceof Error ? error.message : "大会情報の更新に失敗しました。");
     } finally {
@@ -657,6 +601,20 @@ export function AdminRecordsEditor({
 
       {listError ? <p className="text-sm text-red-700">{listError}</p> : null}
 
+      <label className="block text-sm font-medium">
+        今回の変更を確認できる公式資料URL
+        <input type="url" value={proofUrl} onChange={(event) => setProofUrl(event.target.value)}
+          className="mt-1 block w-full rounded border border-zinc-300 px-3 py-2" />
+        <span className="mt-1 block text-xs text-zinc-600">標準記録や参加条件を変更して公開するときに必要です。</span>
+      </label>
+      {candidate?.revisionId ? (
+        <p className="text-sm text-emerald-700">
+          公開候補を作成しました。{" "}
+          <Link className="underline" href={`/admin/monitor?edition=${candidate.editionId}&revision=${candidate.revisionId}`}>
+            差分と公開内容を確認
+          </Link>
+        </p>
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-[280px_1fr]">
         <div className="rounded border border-zinc-200 p-3">
           <h3 className="mb-2 text-sm font-semibold">大会一覧</h3>
@@ -665,7 +623,7 @@ export function AdminRecordsEditor({
           ) : (
             <div className="space-y-2">
               {meets.map((meet) => (
-                <div key={meet.id} className="flex items-start gap-2">
+                <div key={meet.id} className="grid gap-1">
                   <button
                     type="button"
                     onClick={() => loadMeetDetail(meet.id)}
@@ -676,7 +634,8 @@ export function AdminRecordsEditor({
                     }`}
                   >
                     <p className="font-semibold">{meet.name}</p>
-                    <p>標準記録年度: {meet.season}</p>
+                    <p>{meet.season}年度 {level === "kyushu" ? DISTRICTS[meet.district ?? "kyushu"] : ""}</p>
+                    <p>会場 {meet.venue ?? "未特定"}</p>
                     <p>{formatCourseStandardRecordLabel(meet.course)}</p>
                     <p>日付: {formatMeetDateRange(meet.meet_date, meet.meet_date_end)}</p>
                     <p>件数: {meet.row_count}</p>
@@ -685,9 +644,9 @@ export function AdminRecordsEditor({
                     type="button"
                     onClick={() => deleteMeet(meet)}
                     disabled={deletingMeetId === meet.id}
-                    className="rounded bg-red-700 px-2 py-1 text-[11px] text-white disabled:opacity-60"
+                    className="justify-self-end rounded bg-red-700 px-2 py-1 text-[11px] text-white disabled:opacity-60"
                   >
-                    {deletingMeetId === meet.id ? "削除中" : "大会削除"}
+                    {deletingMeetId === meet.id ? "候補作成中" : "水路全件の削除候補"}
                   </button>
                 </div>
               ))}
@@ -703,38 +662,12 @@ export function AdminRecordsEditor({
               <div>
                 <h3 className="text-base font-semibold">{selectedMeet.name}</h3>
                 <p className="text-xs text-zinc-600">
-                  {LEVEL_LABELS[selectedMeet.level]} / {selectedMeet.season} / {COURSE_LABELS[selectedMeet.course]}
+                  {selectedMeet.level === "kyushu" ? DISTRICTS[selectedMeet.district ?? "kyushu"] : LEVEL_LABELS[selectedMeet.level]} / {selectedMeet.season} / {COURSE_LABELS[selectedMeet.course]}
                 </p>
                 <p className="text-xs text-zinc-600">
-                  大会日付: {formatMeetDateRange(selectedMeet.meet_date, selectedMeet.meet_date_end)}
+                  会場 {selectedMeet.venue ?? "未特定"} / 日付 {formatMeetDateRange(selectedMeet.meet_date, selectedMeet.meet_date_end)}
                 </p>
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <label className="text-xs text-zinc-700">レベル</label>
-                  <select
-                    value={editingMeetLevel}
-                    onChange={(event) => setEditingMeetLevel(event.target.value as StandardLevel)}
-                    className="rounded border border-zinc-300 px-2 py-1 text-xs"
-                  >
-                    {STANDARD_LEVELS.map((value) => (
-                      <option key={value} value={value}>
-                        {value} ({LEVEL_LABELS[value]})
-                      </option>
-                    ))}
-                  </select>
-                  <label className="text-xs text-zinc-700">大会名</label>
-                  <input
-                    type="text"
-                    value={editingMeetName}
-                    onChange={(event) => setEditingMeetName(event.target.value)}
-                    className="w-64 rounded border border-zinc-300 px-2 py-1 text-xs"
-                  />
-                  <label className="text-xs text-zinc-700">標準記録年度</label>
-                  <input
-                    type="number"
-                    value={editingSeason}
-                    onChange={(event) => setEditingSeason(event.target.value)}
-                    className="w-28 rounded border border-zinc-300 px-2 py-1 text-xs"
-                  />
                   <label className="text-xs text-zinc-700">大会日付</label>
                   <input
                     type="date"
@@ -771,7 +704,7 @@ export function AdminRecordsEditor({
                     disabled={savingMeet}
                     className="rounded bg-zinc-900 px-2 py-1 text-xs text-white disabled:opacity-60"
                   >
-                    {savingMeet ? "保存中" : "大会情報を保存"}
+                    {savingMeet ? "作成中" : "大会情報の変更候補を作成"}
                   </button>
                 </div>
                 <div className="mt-2">
@@ -787,12 +720,12 @@ export function AdminRecordsEditor({
 
               {loadingRecords ? <p className="text-sm">記録を読み込み中...</p> : null}
               {editorError ? <p className="text-sm text-red-700">{editorError}</p> : null}
-              {editorInfo ? <p className="text-sm text-emerald-700">{editorInfo}</p> : null}
 
               <div className="overflow-x-auto">
                 <table className="min-w-full text-xs">
                   <thead>
                     <tr className="border-b border-zinc-200 text-left">
+                      <th className="py-2 pr-2">地域・学年</th>
                       <th className="py-2 pr-2">gender</th>
                       <th className="py-2 pr-2">age_min</th>
                       <th className="py-2 pr-2">age_max</th>
@@ -804,6 +737,7 @@ export function AdminRecordsEditor({
                   <tbody>
                     {records.map((record) => (
                       <tr key={record.id} className="border-b border-zinc-100">
+                        <td className="py-2 pr-2">{record.region ?? "共通"} / {record.grade_min === null ? "共通" : `${record.grade_min}–${record.grade_max}`}</td>
                         <td className="py-2 pr-2">
                           <select
                             value={record.gender}
@@ -865,7 +799,7 @@ export function AdminRecordsEditor({
                               disabled={savingRecordId === record.id || deletingRecordId === record.id}
                               className="rounded bg-zinc-900 px-2 py-1 text-white disabled:opacity-60"
                             >
-                              {savingRecordId === record.id ? "保存中" : "保存"}
+                              {savingRecordId === record.id ? "作成中" : "変更候補"}
                             </button>
                             <button
                               type="button"
@@ -873,7 +807,7 @@ export function AdminRecordsEditor({
                               disabled={deletingRecordId === record.id || savingRecordId === record.id}
                               className="rounded bg-red-700 px-2 py-1 text-white disabled:opacity-60"
                             >
-                              {deletingRecordId === record.id ? "削除中" : "削除"}
+                              {deletingRecordId === record.id ? "作成中" : "削除候補"}
                             </button>
                           </div>
                         </td>
@@ -946,7 +880,7 @@ export function AdminRecordsEditor({
                     disabled={addingRecord}
                     className="rounded bg-emerald-700 px-3 py-1 text-white disabled:opacity-60"
                   >
-                    {addingRecord ? "追加中" : "追加"}
+                    {addingRecord ? "作成中" : "追加候補"}
                   </button>
                 </div>
               </div>

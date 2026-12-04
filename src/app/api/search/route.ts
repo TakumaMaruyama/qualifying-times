@@ -8,7 +8,7 @@ export async function POST(request: Request) {
     const body = await request.json();
     const input = validateSearchRequest(body);
     const result = await searchStandards(input);
-    return NextResponse.json(result);
+    return NextResponse.json(result, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof SyntaxError || error instanceof BadRequestError) {
       return NextResponse.json(

@@ -50,6 +50,41 @@
       "when": 1772626929918,
       "tag": "0006_lonely_union_jack",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796351799382,
+      "tag": "0007_standard_revisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796351826454,
+      "tag": "0008_standards_monitor",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1796352618158,
+      "tag": "0009_standards_monitor_verified_index",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1796353089229,
+      "tag": "0010_standards_monitor_acknowledgement",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1796356122645,
+      "tag": "0011_standards_weekly",
+      "breakpoints": true
     }
   ]
 }

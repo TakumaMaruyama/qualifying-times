@@ -3,17 +3,73 @@ import { parseTimeToMs } from "@/lib/time";
 
 export type SearchMeetResult = {
   meet_id: string;
+  edition_id?: string;
   meet_name: string;
   meet_season: number;
   meet_course: Course;
-  items: Array<{ event_code: string; age: number; time: string }>;
+  meet_venue?: string | null;
+  meet_round?: string | null;
+  status?: "held" | "review";
+  evidence?: SearchEvidence[];
+  confirmed_at?: string | null;
+  monitoring?: { last_success_at: string; unavailable: boolean };
+  version?: number;
+  note?: string;
+  terms?: PublicStandardTerms | null;
+  items: Array<{ event_code: string; age: number; time: string | null; status?: "held" | "review"; age_range?: string }>;
 };
+
+export type SearchEvidence = {
+  title: string;
+  url: string | null;
+  observedAt: string | null;
+  recordedAt?: string | null;
+  confirmedOn?: string | null;
+  verifiedAt?: string | null;
+};
+
+export type PublicStandardTerms = {
+  round?: string;
+  tie?: "allowed" | "not_allowed" | "unknown";
+  eligibility?: string;
+  selection?: string;
+  qualificationYear?: number;
+  sourceUrl?: string;
+};
+
+export function safeSourceUrl(value: string | null | undefined): string | undefined {
+  if (!value) return undefined;
+  try {
+    const url = new URL(value);
+    if ((url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password) {
+      return url.href;
+    }
+  } catch {
+    return undefined;
+  }
+}
+
+const japanDateTime = new Intl.DateTimeFormat("ja-JP", {
+  dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Tokyo",
+});
+
+export function formatConfirmationDate(value: string | null | undefined): string {
+  if (!value) return "記録なし";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return `${value.replaceAll("-", "/")}（時刻の記録なし）`;
+  const date = new Date(value);
+  return Number.isNaN(date.valueOf()) ? "記録なし" : `${japanDateTime.format(date)}（日本時間）`;
+}
 
 export type MeetGroup = {
   key: string;
   name: string;
   courses: SearchMeetResult[];
 };
+
+function meetIdentityLabel(meet: SearchMeetResult) {
+  const details = [meet.meet_round, meet.meet_venue].filter(Boolean).join("・");
+  return details ? `${meet.meet_name}（${details}）` : meet.meet_name;
+}
 
 const COURSE_ORDER: Record<Course, number> = {
   LCM: 0,
@@ -29,12 +85,17 @@ export function groupMeets(level: StandardLevel, meets: SearchMeetResult[]): Mee
   const grouped = new Map<string, MeetGroup>();
 
   for (const meet of meets) {
-    const key = `${level}:${meet.meet_name}`;
-    const group = grouped.get(key);
+    const name = meetIdentityLabel(meet);
+    const identity = meet.edition_id ?? name;
+    const group = grouped.get(identity);
 
     if (!group) {
-      grouped.set(key, { key, name: meet.meet_name, courses: [meet] });
+      grouped.set(identity, { key: `${level}:${name}`, name, courses: [meet] });
       continue;
+    }
+    if (meet.meet_round && !group.courses.some((course) => course.meet_round)) {
+      group.name = name;
+      group.key = `${level}:${name}`;
     }
 
     const existingIndex = group.courses.findIndex(
@@ -50,12 +111,18 @@ export function groupMeets(level: StandardLevel, meets: SearchMeetResult[]): Mee
     }
   }
 
-  return [...grouped.values()].map((group) => ({
-    ...group,
-    courses: [...group.courses].sort(
-      (left, right) => COURSE_ORDER[left.meet_course] - COURSE_ORDER[right.meet_course],
-    ),
-  }));
+  const counts = new Map<string, number>();
+  for (const group of grouped.values()) counts.set(group.name, (counts.get(group.name) ?? 0) + 1);
+  return [...grouped.entries()].map(([identity, group]) => {
+    const repeated = (counts.get(group.name) ?? 0) > 1;
+    return {
+      key: repeated ? `${group.key}:${identity}` : group.key,
+      name: repeated ? `${group.name}（${group.courses[0].meet_season}年度版）` : group.name,
+      courses: [...group.courses].sort(
+        (left, right) => COURSE_ORDER[left.meet_course] - COURSE_ORDER[right.meet_course],
+      ),
+    };
+  });
 }
 
 export function resolveGroupCourse(group: MeetGroup, preferred?: Course): SearchMeetResult {

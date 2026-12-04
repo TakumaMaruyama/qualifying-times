@@ -1,0 +1,1 @@
+CREATE INDEX "standard_monitor_checks_edition_success" ON "standard_monitor_checks" USING btree ("edition_id","source_id","finished_at" DESC NULLS LAST) WHERE "standard_monitor_checks"."successful_fetch" AND "standard_monitor_checks"."edition_id" IS NOT NULL;
