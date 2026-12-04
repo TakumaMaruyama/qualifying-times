@@ -7,22 +7,10 @@ export const CHEER_COOKIE_NAME = "cheer_user_id";
 export const CHEER_TIME_ZONE = "Asia/Tokyo";
 
 const CHEER_COOKIE_MAX_AGE_SECONDS = 60 * 60 * 24 * 400;
+const CHEER_DAY_MS = 24 * 60 * 60 * 1000;
 
-export type ResolvedCheerUser = {
-  userId: string;
-  shouldSetCookie: boolean;
-};
-
-export function resolveCheerUserId(cookieValue: string | undefined): ResolvedCheerUser {
-  const normalized = cookieValue?.trim();
-  if (normalized) {
-    return { userId: normalized, shouldSetCookie: false };
-  }
-
-  return {
-    userId: crypto.randomUUID(),
-    shouldSetCookie: true,
-  };
+export function getCheerUserId(request: NextRequest): string | undefined {
+  return request.cookies.get(CHEER_COOKIE_NAME)?.value.trim() || undefined;
 }
 
 export function hashCheerUserId(userId: string): string {
@@ -32,6 +20,12 @@ export function hashCheerUserId(userId: string): string {
 export function getTodayIsoInCheerTimeZone(): string {
   const parts = getCurrentDatePartsInTimeZone(CHEER_TIME_ZONE);
   return toIsoDateString(parts);
+}
+
+export function getCheerRefreshDelay(today: string): number {
+  // Midnight JST is UTC+09:00. If the response crossed midnight, retry soon.
+  const nextMidnight = Date.parse(`${today}T00:00:00+09:00`) + CHEER_DAY_MS;
+  return Math.max(1000, nextMidnight - Date.now());
 }
 
 function isSecureRequest(request: NextRequest): boolean {
@@ -45,11 +39,10 @@ function isSecureRequest(request: NextRequest): boolean {
 export function setCheerUserCookie(
   response: NextResponse,
   request: NextRequest,
-  userId: string,
 ): void {
   response.cookies.set({
     name: CHEER_COOKIE_NAME,
-    value: userId,
+    value: crypto.randomUUID(),
     httpOnly: true,
     sameSite: "lax",
     secure: isSecureRequest(request),

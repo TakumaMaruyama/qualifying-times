@@ -81,6 +81,7 @@ npm run dev
 
 - `POST /api/search`
 - `GET /api/cheer`
+- `PUT /api/cheer`（初回の匿名Cookie設定）
 - `POST /api/cheer`
 - `POST /api/admin/login`
 - `GET /api/admin/session`

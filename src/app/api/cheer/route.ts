@@ -4,10 +4,10 @@ import { type NextRequest, NextResponse } from "next/server";
 import { db } from "@/db/client";
 import { cheerClicks } from "@/db/schema";
 import {
-  CHEER_COOKIE_NAME,
+  getCheerRefreshDelay,
+  getCheerUserId,
   getTodayIsoInCheerTimeZone,
   hashCheerUserId,
-  resolveCheerUserId,
   setCheerUserCookie,
 } from "@/lib/cheer";
 
@@ -15,8 +15,10 @@ export const dynamic = "force-dynamic";
 
 type CheerStatusResponse = {
   totalCount: number;
+  hasIdentity: boolean;
   canCheer: boolean;
   today: string;
+  refreshAfterMs: number;
 };
 
 type CheerPostResponse = CheerStatusResponse & {
@@ -58,36 +60,39 @@ function buildJsonResponse<T extends Record<string, unknown>>(body: T, status = 
 }
 
 export async function GET(request: NextRequest) {
-  const resolvedUser = resolveCheerUserId(request.cookies.get(CHEER_COOKIE_NAME)?.value);
-  const userHash = hashCheerUserId(resolvedUser.userId);
+  const userId = getCheerUserId(request);
   const today = getTodayIsoInCheerTimeZone();
 
   try {
     const [totalCount, alreadyCheeredToday] = await Promise.all([
       getTotalCheerCount(),
-      hasCheeredOnDate(userHash, today),
+      userId ? hasCheeredOnDate(hashCheerUserId(userId), today) : false,
     ]);
 
-    const response = buildJsonResponse<CheerStatusResponse>({
+    return buildJsonResponse<CheerStatusResponse>({
       totalCount,
-      canCheer: !alreadyCheeredToday,
+      hasIdentity: Boolean(userId),
+      canCheer: Boolean(userId) && !alreadyCheeredToday,
       today,
+      refreshAfterMs: getCheerRefreshDelay(today),
     });
-
-    if (resolvedUser.shouldSetCookie) {
-      setCheerUserCookie(response, request, resolvedUser.userId);
-    }
-
-    return response;
   } catch (error) {
     console.error(error);
     return buildJsonResponse({ error: "Internal server error." }, 500);
   }
 }
 
+// The browser serializes this request across tabs, then checks that the cookie was returned.
+export function PUT(request: NextRequest) {
+  const response = new NextResponse(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+  if (!getCheerUserId(request)) setCheerUserCookie(response, request);
+  return response;
+}
+
 export async function POST(request: NextRequest) {
-  const resolvedUser = resolveCheerUserId(request.cookies.get(CHEER_COOKIE_NAME)?.value);
-  const userHash = hashCheerUserId(resolvedUser.userId);
+  const userId = getCheerUserId(request);
+  if (!userId) return buildJsonResponse({ error: "Cookieを許可して、ページを再読み込みしてください。" }, 409);
+  const userHash = hashCheerUserId(userId);
   const today = getTodayIsoInCheerTimeZone();
 
   try {
@@ -104,18 +109,15 @@ export async function POST(request: NextRequest) {
 
     const totalCount = await getTotalCheerCount();
 
-    const response = buildJsonResponse<CheerPostResponse>({
+    return buildJsonResponse<CheerPostResponse>({
       accepted: inserted.length > 0,
       totalCount,
+      hasIdentity: true,
       canCheer: false,
       today,
+      refreshAfterMs: getCheerRefreshDelay(today),
     });
 
-    if (resolvedUser.shouldSetCookie) {
-      setCheerUserCookie(response, request, resolvedUser.userId);
-    }
-
-    return response;
   } catch (error) {
     console.error(error);
     return buildJsonResponse({ error: "Internal server error." }, 500);
