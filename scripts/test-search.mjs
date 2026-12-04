@@ -119,7 +119,10 @@ try {
     const weeklyHealth = await fetch(weeklyHealthUrl);
     assert.equal(weeklyHealth.status, due ? 503 : 200);
     assert.equal(weeklyHealth.headers.get("cache-control"), "no-store");
-    assert.equal((await weeklyHealth.json()).week, schedule.weekKey);
+    const weeklyReceipt = await weeklyHealth.json();
+    assert.equal(weeklyReceipt.week, schedule.weekKey);
+    assert.equal(weeklyReceipt.scheduledAt, `${schedule.weekKey}T00:00:00.000Z`);
+    assert.equal(weeklyReceipt.deadlineAt, `${schedule.weekKey}T01:00:00.000Z`);
     const all = Object.values(current.body.results).flat();
     assert.equal(all.length, 5);
     const scm = all.find((meet) => meet.meet_name === "大会A" && meet.meet_course === "SCM");
