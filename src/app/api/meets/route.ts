@@ -2,9 +2,16 @@ import { and, asc, eq } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 
 import { db } from "@/db/client";
-import { meets } from "@/db/schema";
+import { publishedMeets as meets } from "@/db/schema";
 import { parseAdminRecordsFilter } from "@/lib/admin-records-service";
 import { BadRequestError } from "@/lib/errors";
+
+function publicMeetMetadata(value: unknown, fullHold: boolean) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const metadata = value as Record<string, unknown>;
+  if (!fullHold) return metadata;
+  return Object.fromEntries(Object.entries(metadata).filter(([key]) => key !== "standardTerms"));
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -24,6 +31,12 @@ export async function GET(request: NextRequest) {
         meetDate: meets.meetDate,
         meetDateEnd: meets.meetEndDate,
         metadata: meets.metadataJson,
+        editionId: meets.editionId,
+        revisionId: meets.revisionId,
+        district: meets.district,
+        editionRound: meets.editionRound,
+        held: meets.held,
+        holdScopes: meets.holdScopes,
       })
       .from(meets)
       .where(
@@ -51,7 +64,12 @@ export async function GET(request: NextRequest) {
         course: row.course,
         meetDate: row.meetDate,
         meetDateEnd: row.meetDateEnd,
-        metadata: (row.metadata ?? null) as Record<string, unknown> | null,
+        metadata: publicMeetMetadata(row.metadata, row.held && row.holdScopes == null),
+        editionId: row.editionId,
+        revisionId: row.revisionId,
+        district: row.district,
+        editionRound: row.editionRound,
+        held: row.held,
       })),
     });
   } catch (error) {

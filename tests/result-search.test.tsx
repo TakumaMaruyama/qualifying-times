@@ -4,8 +4,11 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import { ResultSearch } from "@/components/result-client";
+import { AFFILIATION_STORAGE_KEY } from "@/lib/affiliation";
 import { SEARCH_HISTORY_STORAGE_KEY, SEARCH_LAST_INPUT_STORAGE_KEY } from "@/lib/search-history";
+import type { SearchMeetResult } from "@/lib/standard-presentation";
 import { STANDARD_VIEW_PREFERENCES_STORAGE_KEY } from "@/lib/standard-view-preferences";
+import { resolveWeeklyHealth } from "@/lib/weekly-schedule";
 
 type Level = "national" | "kyushu" | "kagoshima";
 type FetchMock = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -14,7 +17,7 @@ function response({
   gender = "M",
   targetAges = [11],
   overrides = {},
-}: { gender?: "M" | "F"; targetAges?: number[]; overrides?: Partial<Record<Level, ReturnType<typeof meet>[]>> } = {}) {
+}: { gender?: "M" | "F"; targetAges?: number[]; overrides?: Partial<Record<Level, SearchMeetResult[]>> } = {}) {
   return {
     targetAges, gender, course: "ANY", season: null,
     results: {
@@ -60,8 +63,8 @@ describe("result search", () => {
     const user = userEvent.setup();
     render(<Harness />);
     await screen.findByText("59.87");
-    await user.click(screen.getByRole("button", { name: /九州\s*0大会/ }));
-    expect(screen.getByRole("status").textContent).toContain("九州には、選択した性別・年齢に該当する標準記録がありません。");
+    await user.click(screen.getByRole("button", { name: /地区大会\s*0大会/ }));
+    expect(screen.getByRole("status").textContent).toContain("地区大会には、選択した条件に該当する標準記録が収録されていません。");
   });
 
   it("hides the displayed result on condition change and keeps the newest response after an older request finishes late", async () => {
@@ -163,5 +166,91 @@ describe("result search", () => {
     render(<Harness />);
     expect(await screen.findByText("31.11")).not.toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves the affiliation and searches again with the chosen district and grade", async () => {
+    const fetchMock = vi.fn<FetchMock>(() => json(response()));
+    vi.stubGlobal("fetch", fetchMock);
+    const user = userEvent.setup();
+    render(<Harness />);
+    await screen.findByRole("group", { name: "地域" });
+    await user.selectOptions(screen.getByLabelText("所属都道府県"), "22");
+    await user.selectOptions(screen.getByLabelText("学年（大会時点）"), "5");
+    await screen.findByRole("button", { name: /東海\s*0大会/ });
+    expect(localStorage.getItem(AFFILIATION_STORAGE_KEY)).toBe("22");
+    expect(JSON.parse(String(fetchMock.mock.calls.at(-1)?.[1]?.body))).toMatchObject({ prefecture: "22", grade: 5 });
+  });
+
+  it("leaves a stored Kagoshima tab when the user changes to another prefecture", async () => {
+    window.localStorage.setItem(AFFILIATION_STORAGE_KEY, "46");
+    window.localStorage.setItem(STANDARD_VIEW_PREFERENCES_STORAGE_KEY, JSON.stringify({
+      level: "kagoshima", meetByLevel: {}, courseByMeet: {},
+    }));
+    vi.stubGlobal("fetch", vi.fn<FetchMock>(() => json(response({
+      overrides: { kagoshima: [meet("kagoshima", "ANY", "40.00", 11, "県大会")] },
+    }))));
+    const user = userEvent.setup();
+    render(<Harness />);
+    await screen.findByText("40.00");
+    await user.selectOptions(screen.getByLabelText("所属都道府県"), "23");
+    expect((await screen.findByRole("button", { name: /全国\s*0大会/ })).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByRole("button", { name: /鹿児島\s*1大会/ })).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(STANDARD_VIEW_PREFERENCES_STORAGE_KEY) ?? "{}").level).toBe("national");
+  });
+
+  it("refreshes online, removes a newly held time, and checks again on focus", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+      const suspended: SearchMeetResult = { ...meet("national", "LCM", ""), items: [{ event_code: "FR_50", age: 11, time: null, status: "held" }] };
+      const fetchMock = vi.fn<FetchMock>()
+        .mockImplementationOnce(() => json(response({ overrides: { national: [meet("national", "LCM", "31.11")] } })))
+        .mockImplementationOnce(() => json(response({ overrides: { national: [suspended] } })))
+        .mockImplementationOnce(() => json(response({ overrides: { national: [meet("national", "LCM", "32.00")] } })));
+      vi.stubGlobal("fetch", fetchMock);
+      await act(async () => { render(<Harness />); });
+      expect(screen.getByText("31.11")).not.toBeNull();
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+      expect(screen.queryByText("31.11")).toBeNull();
+      expect(screen.getByText("要確認。訂正の確認中です。")).not.toBeNull();
+      await act(async () => { window.dispatchEvent(new Event("focus")); });
+      expect(screen.getByText("32.00")).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("removes previously published values offline and fetches fresh data on reconnect", async () => {
+    const online = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    const fetchMock = vi.fn<FetchMock>()
+      .mockImplementationOnce(() => json(response({ overrides: { national: [meet("national", "LCM", "31.11")] } })))
+      .mockImplementationOnce(() => json(response({ overrides: { national: [meet("national", "LCM", "32.00")] } })));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<Harness />);
+    await screen.findByText("31.11");
+    await act(async () => {
+      online.mockReturnValue(false);
+      window.dispatchEvent(new Event("offline"));
+    });
+    expect(screen.queryByText("31.11")).toBeNull();
+    expect(screen.getByRole("alert").textContent).toContain("オフライン");
+    await act(async () => {
+      online.mockReturnValue(true);
+      window.dispatchEvent(new Event("online"));
+    });
+    expect(await screen.findByText("32.00")).not.toBeNull();
+  });
+
+  it("keeps published values visible when weekly monitoring misses its deadline", async () => {
+    const monitorHealth = resolveWeeklyHealth({
+      latest: null, lastSuccessAt: "2026-11-29T22:40:00.000Z", lastSuccessWeek: "2026-11-30",
+    }, true, new Date("2026-12-07T01:10:00.000Z"));
+    vi.stubGlobal("fetch", vi.fn<FetchMock>(() => json({
+      ...response({ overrides: { national: [meet("national", "LCM", "31.11")] } }),
+      monitorHealth,
+    })));
+    render(<Harness />);
+    expect(await screen.findByText("31.11")).not.toBeNull();
+    expect(screen.getByText(/月曜10時までに今週の巡回が完了しませんでした/)).not.toBeNull();
   });
 });

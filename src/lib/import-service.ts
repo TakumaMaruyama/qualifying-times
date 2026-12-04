@@ -1,407 +1,198 @@
-import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { db } from "@/db/client";
-import { meets, standards } from "@/db/schema";
-import { parseIsoDateOnly } from "@/lib/date";
-import {
-  courseSchema,
-  EVENT_CODE_REGEX,
-  genderSchema,
-  standardLevelSchema,
-  type Course,
-  type Gender,
-  type StandardLevel,
-} from "@/lib/domain";
+import { courseSchema, EVENT_CODE_REGEX, genderSchema, standardLevelSchema, type Gender } from "@/lib/domain";
 import { BadRequestError } from "@/lib/errors";
+import {
+  findStandardEdition,
+  getStandardRevision,
+  type CandidateRow,
+} from "@/lib/standard-revisions";
 import { formatTimeMs, parseTimeToMs } from "@/lib/time";
 
-const meetMetadataSchema = z.record(z.string(), z.unknown());
-const meetDateSchema = z
-  .string()
-  .trim()
-  .refine((value) => parseIsoDateOnly(value) !== null, {
-    message: "meetDate must be YYYY-MM-DD.",
-  });
+const districtSchema = z.enum(["hokkaido", "tohoku", "kanto", "hokuriku", "shinetsu", "tokai", "kinki",
+  "chugoku", "shikoku", "kyushu"]);
+const regionPattern = /^(?:(?:0[1-9]|[1-3][0-9]|4[0-7])(?:-in|-out)?|kagoshima-in|kagoshima-out|district:(?:hokkaido|tohoku|kanto|hokuriku|shinetsu|tokai|kinki|chugoku|shikoku|kyushu)(?:-out)?)$/;
+const metadataSchema = z.record(z.string(), z.unknown());
 
 export const adminImportRequestSchema = z.object({
   level: standardLevelSchema,
   season: z.coerce.number().int().min(1900).max(3000),
   course: courseSchema,
   meetName: z.string().trim().min(1, "meetName is required."),
-  meetDate: meetDateSchema.nullable().optional().default(null),
-  meetDateEnd: meetDateSchema.nullable().optional().default(null),
-  meetMetadata: meetMetadataSchema.nullable().optional().default(null),
-  jsonText: z.string().min(1, "jsonText is required."),
+  meetDate: z.iso.date().nullish(),
+  meetDateEnd: z.iso.date().nullish(),
+  meetMetadata: metadataSchema.nullish(),
+  venue: z.string().trim().min(1).max(1000).nullish(),
+  district: districtSchema.nullish(),
+  effectiveOn: z.iso.date().nullish(),
+  original: z.object({
+    title: z.string().trim().min(1).max(1000),
+    bodyBase64: z.string().min(1).max(12_000_000),
+    mediaType: z.enum(["application/pdf", "text/html", "text/plain", "text/csv", "application/json"]),
+  }).optional(),
+  jsonText: z.string().min(1).max(4_000_000),
 }).superRefine((value, ctx) => {
-  if (value.meetDateEnd !== null && value.meetDate === null) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "meetDateEnd requires meetDate.",
-      path: ["meetDateEnd"],
-    });
-    return;
+  if (value.meetDateEnd && (!value.meetDate || value.meetDateEnd < value.meetDate)) {
+    ctx.addIssue({ code: "custom", message: "終了日には開催開始日以降の日付を指定してください。" });
   }
-
-  if (
-    value.meetDate !== null &&
-    value.meetDateEnd !== null &&
-    value.meetDateEnd < value.meetDate
-  ) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: "meetDateEnd must be on or after meetDate.",
-      path: ["meetDateEnd"],
-    });
+  if (value.district && value.level !== "kyushu") {
+    ctx.addIssue({ code: "custom", message: "地区を指定するには地区大会を選んでください。" });
   }
 });
 
 const sourceSchema = z.object({
-  title: z.string().trim().min(1, "source.title is required."),
-  url: z.string().url().nullable(),
+  title: z.string().trim().min(1),
+  url: z.url({ protocol: /^https?$/ }).nullable(),
   pages: z.array(z.number().int().nonnegative()).nullable(),
 });
 
 const importPayloadSchema = z.object({
   source: sourceSchema,
-  rows: z.array(z.unknown()),
+  rows: z.array(z.unknown()).min(1).max(10000),
 });
 
-const importRowSchema = z
-  .object({
-    gender: genderSchema,
-    age_min: z.number().int().min(0).max(120),
-    age_max: z.number().int().min(0).max(120),
-    event_code: z
-      .string()
-      .trim()
-      .regex(
-        EVENT_CODE_REGEX,
-        "event_code must match /^((FR|BK|BR|FL|IM)_\\d{2,4}|(FRR|MRR)_\\dX\\d{2,4})$/",
-      ),
-    time: z.string().trim().min(1),
-  })
-  .superRefine((row, ctx) => {
-    if (row.age_min > row.age_max) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "age_min must be <= age_max",
-        path: ["age_min"],
-      });
-    }
-  });
+const importRowSchema = z.object({
+  gender: genderSchema,
+  age_min: z.number().int().min(0).max(120),
+  age_max: z.number().int().min(0).max(120),
+  grade_min: z.number().int().min(1).max(12).nullish(),
+  grade_max: z.number().int().min(1).max(12).nullish(),
+  region: z.string().regex(regionPattern).nullish(),
+  event_code: z.string().trim().regex(EVENT_CODE_REGEX),
+  time: z.string().trim().min(1),
+}).superRefine((row, ctx) => {
+  if (row.age_min > row.age_max || (row.grade_min == null) !== (row.grade_max == null)
+    || (row.grade_min != null && row.grade_max != null && row.grade_min > row.grade_max)) {
+    ctx.addIssue({ code: "custom", message: "年齢または学年の範囲を確認してください。" });
+  }
+});
 
 export type AdminImportRequest = z.infer<typeof adminImportRequestSchema>;
 
-export type ImportError = {
-  rowIndex: number | null;
-  message: string;
-};
+export type ImportError = { rowIndex: number | null; message: string };
 
 export type NormalizedImportRow = {
   rowIndex: number;
   gender: Gender;
   age_min: number;
   age_max: number;
+  grade_min: number | null;
+  grade_max: number | null;
+  region: string | null;
   event_code: string;
   time: string;
   time_ms: number;
   status: "add" | "update" | "skip";
 };
 
-export type ImportPreviewMeet = {
-  id: string | null;
-  level: StandardLevel;
-  season: number;
-  course: Course;
-  name: string;
-  meet_date: string | null;
-  meet_date_end: string | null;
-  metadata: Record<string, unknown> | null;
-  exists: boolean;
-};
-
-export type ImportPreviewResult = {
-  meet: ImportPreviewMeet;
-  source: z.infer<typeof sourceSchema> | null;
-  normalizedRows: NormalizedImportRow[];
-  errors: ImportError[];
-  counts: {
-    total: number;
-    add: number;
-    update: number;
-    skip: number;
-    error: number;
-  };
-};
-
-type ParsedRow = Omit<NormalizedImportRow, "status"> & {
-  uniqueKey: string;
-};
-
-type ExistingRow = {
-  uniqueKey: string;
-  timeMs: number;
-};
-
-export type ExistingMeet = {
-  id: string;
-  meetDate: string | null;
-  meetDateEnd: string | null;
-  metadata: Record<string, unknown> | null;
-};
-
-function makeUniqueKey(params: {
-  gender: Gender;
-  ageMin: number;
-  ageMax: number;
-  eventCode: string;
-}): string {
-  return [params.gender, params.ageMin, params.ageMax, params.eventCode].join("|");
-}
-
-function buildErrorMessage(issues: z.ZodIssue[]): string {
-  return issues
-    .map((issue) => {
-      const path = issue.path.length > 0 ? `${issue.path.join(".")}: ` : "";
-      return `${path}${issue.message}`;
-    })
-    .join("; ");
-}
-
-function parseImportJson(
-  input: AdminImportRequest,
-): {
-  source: z.infer<typeof sourceSchema> | null;
-  parsedRows: ParsedRow[];
-  errors: ImportError[];
-  totalRows: number;
-} {
-  const errors: ImportError[] = [];
-
-  let parsedJson: unknown;
-  try {
-    parsedJson = JSON.parse(input.jsonText);
-  } catch {
-    return {
-      source: null,
-      parsedRows: [],
-      errors: [{ rowIndex: null, message: "jsonText is not valid JSON." }],
-      totalRows: 0,
-    };
-  }
-
-  const topLevel = importPayloadSchema.safeParse(parsedJson);
-  if (!topLevel.success) {
-    return {
-      source: null,
-      parsedRows: [],
-      errors: [{ rowIndex: null, message: buildErrorMessage(topLevel.error.issues) }],
-      totalRows: 0,
-    };
-  }
-
-  const parsedRows: ParsedRow[] = [];
-  const seenKeyToFirstIndex = new Map<string, number>();
-
-  for (const [rowIndex, rowValue] of topLevel.data.rows.entries()) {
-    const rowResult = importRowSchema.safeParse(rowValue);
-    if (!rowResult.success) {
-      errors.push({
-        rowIndex,
-        message: buildErrorMessage(rowResult.error.issues),
-      });
-      continue;
-    }
-
-    const timeMs = parseTimeToMs(rowResult.data.time);
-    if (timeMs === null) {
-      errors.push({
-        rowIndex,
-        message:
-          "time format is invalid. Allowed formats: 59.87, 1:02.34, 00:29.80, 10:12.34",
-      });
-      continue;
-    }
-
-    const uniqueKey = makeUniqueKey({
-      gender: rowResult.data.gender,
-      ageMin: rowResult.data.age_min,
-      ageMax: rowResult.data.age_max,
-      eventCode: rowResult.data.event_code,
-    });
-
-    const firstIndex = seenKeyToFirstIndex.get(uniqueKey);
-    if (firstIndex !== undefined) {
-      errors.push({
-        rowIndex,
-        message: `duplicate key in rows. first index: ${firstIndex}`,
-      });
-      continue;
-    }
-
-    seenKeyToFirstIndex.set(uniqueKey, rowIndex);
-
-    parsedRows.push({
-      rowIndex,
-      gender: rowResult.data.gender,
-      age_min: rowResult.data.age_min,
-      age_max: rowResult.data.age_max,
-      event_code: rowResult.data.event_code,
-      time: rowResult.data.time,
-      time_ms: timeMs,
-      uniqueKey,
-    });
-  }
-
-  return {
-    source: topLevel.data.source,
-    parsedRows,
-    errors,
-    totalRows: topLevel.data.rows.length,
-  };
-}
-
-export async function findExistingMeet(
-  input: Pick<AdminImportRequest, "level" | "season" | "course" | "meetName">,
-): Promise<ExistingMeet | null> {
-  const rows = await db
-    .select({
-      id: meets.id,
-      meetDate: meets.meetDate,
-      meetDateEnd: meets.meetEndDate,
-      metadata: meets.metadataJson,
-    })
-    .from(meets)
-    .where(
-      and(
-        eq(meets.level, input.level),
-        eq(meets.season, input.season),
-        eq(meets.course, input.course),
-        eq(meets.name, input.meetName),
-      ),
-    )
-    .limit(1);
-
-  const found = rows[0];
-  if (!found) {
-    return null;
-  }
-
-  return {
-    id: found.id,
-    meetDate: found.meetDate,
-    meetDateEnd: found.meetDateEnd,
-    metadata: (found.metadata ?? null) as Record<string, unknown> | null,
-  };
-}
-
-async function findExistingRows(meetId: string): Promise<Map<string, ExistingRow>> {
-  const rows = await db
-    .select({
-      gender: standards.gender,
-      ageMin: standards.ageMin,
-      ageMax: standards.ageMax,
-      eventCode: standards.eventCode,
-      timeMs: standards.timeMs,
-    })
-    .from(standards)
-    .where(eq(standards.meetId, meetId));
-
-  const map = new Map<string, ExistingRow>();
-
-  for (const row of rows) {
-    const uniqueKey = makeUniqueKey({
-      gender: row.gender,
-      ageMin: row.ageMin,
-      ageMax: row.ageMax,
-      eventCode: row.eventCode,
-    });
-
-    map.set(uniqueKey, { uniqueKey, timeMs: row.timeMs });
-  }
-
-  return map;
+function messages(issues: z.ZodIssue[]) {
+  return issues.map((issue) =>
+    `${issue.path.length ? `${issue.path.join(".")}: ` : ""}${issue.message}`).join(", ");
 }
 
 export function validateAdminImportRequest(input: unknown): AdminImportRequest {
   const parsed = adminImportRequestSchema.safeParse(input);
-  if (!parsed.success) {
-    throw new BadRequestError(
-      parsed.error.issues.map((issue) => issue.message).join(", "),
-    );
-  }
-
+  if (!parsed.success) throw new BadRequestError(messages(parsed.error.issues));
   return parsed.data;
 }
 
-export async function buildImportPreview(
-  input: AdminImportRequest,
-): Promise<ImportPreviewResult> {
-  const parsed = parseImportJson(input);
-  const existingMeet = await findExistingMeet(input);
-  const resolvedMeetDate = input.meetDate ?? existingMeet?.meetDate ?? null;
-  const resolvedMeetDateEnd = input.meetDateEnd ?? existingMeet?.meetDateEnd ?? null;
+function key(row: Pick<CandidateRow, "gender" | "ageMin" | "ageMax" | "gradeMin" | "gradeMax" | "region" | "eventCode">) {
+  return JSON.stringify([row.gender, row.ageMin, row.ageMax, row.gradeMin ?? null, row.gradeMax ?? null,
+    row.region ?? null, row.eventCode]);
+}
 
-  const meet: ImportPreviewMeet = {
-    id: existingMeet?.id ?? null,
-    level: input.level,
-    season: input.season,
-    course: input.course,
-    name: input.meetName,
-    meet_date: resolvedMeetDate,
-    meet_date_end: resolvedMeetDateEnd,
-    metadata: input.meetMetadata,
-    exists: Boolean(existingMeet),
-  };
-
-  const counts = {
-    total: parsed.totalRows,
-    add: 0,
-    update: 0,
-    skip: 0,
-    error: parsed.errors.length,
-  };
-
-  if (parsed.parsedRows.length === 0) {
-    return {
-      meet,
-      source: parsed.source,
-      normalizedRows: [],
-      errors: parsed.errors,
-      counts,
-    };
+export async function prepareImport(input: AdminImportRequest) {
+  let json: unknown;
+  try {
+    json = JSON.parse(input.jsonText);
+  } catch {
+    throw new BadRequestError("JSONの記述形式を確認してください。");
   }
 
-  const existingRows = existingMeet ? await findExistingRows(existingMeet.id) : new Map();
+  const parsed = importPayloadSchema.safeParse(json);
+  if (!parsed.success) throw new BadRequestError(messages(parsed.error.issues));
 
-  const normalizedRows: NormalizedImportRow[] = parsed.parsedRows.map((row) => {
-    const existing = existingRows.get(row.uniqueKey);
+  const terms = input.meetMetadata?.standardTerms;
+  const round = terms && typeof terms === "object" && "round" in terms && typeof terms.round === "string"
+    ? terms.round : undefined;
+  const identity = { level: input.level, season: input.season, name: input.meetName,
+    district: input.district, venue: input.venue, round };
+  let edition = await findStandardEdition({ ...identity, course: input.course });
+  if (!edition && input.venue) {
+    edition = await findStandardEdition(identity);
+  }
+  if (!edition && input.level === "kyushu" && !input.district) {
+    throw new BadRequestError("地区大会を新規登録する場合は開催地区を選択してください。");
+  }
+  const active = edition?.activeRevisionId ? await getStandardRevision(edition.id, edition.activeRevisionId) : null;
+  const member = active?.members.find((item) => item.course === input.course);
+  const oldRows = new Map((active?.rows ?? []).filter((row) => row.course === input.course).map((row) => [key(row), row]));
+  const rows: CandidateRow[] = [];
+  const normalizedRows: NormalizedImportRow[] = [];
+  const errors: ImportError[] = [];
+  const counts = { total: parsed.data.rows.length, add: 0, update: 0, skip: 0, remove: 0, error: 0 };
+  const seen = new Set<string>();
 
-    let status: NormalizedImportRow["status"] = "add";
-    if (existing) {
-      status = existing.timeMs === row.time_ms ? "skip" : "update";
+  for (const [rowIndex, value] of parsed.data.rows.entries()) {
+    const parsedRow = importRowSchema.safeParse(value);
+    if (!parsedRow.success) {
+      errors.push({ rowIndex, message: messages(parsedRow.error.issues) });
+      continue;
     }
-
-    counts[status] += 1;
-
-    return {
-      rowIndex: row.rowIndex,
-      gender: row.gender,
-      age_min: row.age_min,
-      age_max: row.age_max,
-      event_code: row.event_code,
-      time: formatTimeMs(row.time_ms),
-      time_ms: row.time_ms,
-      status,
+    const row = parsedRow.data;
+    const timeMs = parseTimeToMs(row.time);
+    if (timeMs === null || timeMs <= 0) {
+      errors.push({ rowIndex, message: "正のタイムを100分の1秒単位で指定してください。" });
+      continue;
+    }
+    const candidate = {
+      course: input.course, gender: row.gender, ageMin: row.age_min, ageMax: row.age_max,
+      gradeMin: row.grade_min ?? null, gradeMax: row.grade_max ?? null,
+      region: row.region ?? null, eventCode: row.event_code, timeMs,
     };
-  });
+    const rowKey = key(candidate);
+    if (seen.has(rowKey)) {
+      errors.push({ rowIndex, message: "同じ適用条件の行が複数あります。" });
+      continue;
+    }
+    seen.add(rowKey);
+    rows.push(candidate);
+    const old = oldRows.get(rowKey);
+    const status = old ? old.timeMs === timeMs ? "skip" : "update" : "add";
+    counts[status]++;
+    normalizedRows.push({
+      rowIndex, gender: row.gender, age_min: row.age_min, age_max: row.age_max,
+      grade_min: candidate.gradeMin, grade_max: candidate.gradeMax, region: candidate.region,
+      event_code: row.event_code, time: formatTimeMs(timeMs), time_ms: timeMs, status,
+    });
+  }
+  counts.remove = [...oldRows.keys()].filter((rowKey) => !seen.has(rowKey)).length;
+  counts.error = errors.length;
+  const meetDate = input.meetDate ?? member?.meetDate ?? null;
+  const meetEndDate = input.meetDateEnd ?? member?.meetEndDate ?? null;
+  const metadata = input.meetMetadata ?? member?.metadata ?? null;
+  if (meetEndDate && (!meetDate || meetEndDate < meetDate)) {
+    throw new BadRequestError("終了日には開催開始日以降の日付を指定してください。");
+  }
 
   return {
-    meet,
-    source: parsed.source,
-    normalizedRows,
-    errors: parsed.errors,
-    counts,
+    identity,
+    edition,
+    member: { course: input.course, meetDate, meetEndDate, metadata },
+    rows: [...(active?.rows ?? []).filter((row) => row.course !== input.course), ...rows],
+    preview: {
+      meet: {
+        id: member?.id ?? null, level: input.level, season: input.season, course: input.course,
+        name: input.meetName, meet_date: meetDate, meet_date_end: meetEndDate, metadata,
+        district: edition?.district ?? input.district ?? null, venue: edition?.venue ?? input.venue ?? null,
+        exists: Boolean(edition), editionId: edition?.id ?? null, editionVersion: edition?.version ?? 0,
+      },
+      source: parsed.data.source,
+      normalizedRows, errors, counts,
+    },
   };
+}
+
+export async function buildImportPreview(input: AdminImportRequest) {
+  return (await prepareImport(input)).preview;
 }

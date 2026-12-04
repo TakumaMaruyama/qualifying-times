@@ -51,6 +51,18 @@ describe("groupMeets", () => {
     expect(groupMeets("national", results)[0].key).toBe("national:選手権");
     expect(groupMeets("kyushu", results)[0].key).toBe("kyushu:選手権");
   });
+
+  it("groups water courses by edition and keeps editions at the same venue separate", () => {
+    const results = [
+      { ...meet("first-scm", "選手権", 2026, "SCM"), edition_id: "first", meet_round: "第1回", meet_venue: "市民プール" },
+      { ...meet("second-scm", "選手権", 2026, "SCM"), edition_id: "second", meet_round: "第2回", meet_venue: "市民プール" },
+      { ...meet("first-lcm", "選手権", 2026, "LCM"), edition_id: "first", meet_round: "第1回", meet_venue: "市民プール" },
+    ];
+    const groups = groupMeets("national", results);
+    expect(groups.map(({ name }) => name)).toEqual(["選手権（第1回・市民プール）", "選手権（第2回・市民プール）"]);
+    expect(groups[0].courses.map(({ meet_id }) => meet_id)).toEqual(["first-lcm", "first-scm"]);
+    expect(groups[1].courses.map(({ meet_id }) => meet_id)).toEqual(["second-scm"]);
+  });
 });
 
 describe("resolveGroupCourse", () => {

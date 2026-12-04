@@ -14,7 +14,7 @@ function getDatabaseUrl(): string {
 
 const databaseUrl = getDatabaseUrl();
 
-const pool =
+export const pool =
   global.__pool ??
   new Pool(databaseUrl ? { connectionString: databaseUrl } : undefined);
 

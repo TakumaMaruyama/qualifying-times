@@ -11,7 +11,8 @@ const current = readCurrentStandards();
 async function migratedDatabase() {
   const db = await PGlite.create();
   const journal = JSON.parse(readFileSync(new URL("../drizzle/meta/_journal.json", import.meta.url), "utf8"));
-  for (const entry of journal.entries) {
+  // The SQL export is a historical pre-revision artifact. Migration 0007 deliberately blocks it.
+  for (const entry of journal.entries.filter((item) => item.idx <= 6)) {
     await db.exec(readFileSync(new URL(`../drizzle/${entry.tag}.sql`, import.meta.url), "utf8"));
   }
   await db.exec(readFileSync(new URL("../drizzle/seed.sql", import.meta.url), "utf8"));

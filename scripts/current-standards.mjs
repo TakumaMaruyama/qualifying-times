@@ -44,9 +44,10 @@ export function readCurrentStandards() {
     if (identities.has(identity)) throw new Error(`Duplicate meet: ${identity}`);
     identities.add(identity);
     const rows = meet.rows.map((row) => {
-      const parts = row.time.split(":");
+      const [whole, hundredths] = row.time.split(".");
+      const parts = whole.split(":");
       const seconds = parts.length === 2 ? Number(parts[0]) * 60 + Number(parts[1]) : Number(parts[0]);
-      const time_ms = Math.round(seconds * 1000);
+      const time_ms = seconds * 1000 + Number(hundredths) * 10;
       if (row.age_min > row.age_max || time_ms <= 0) throw new Error(`Invalid standard: ${identity}`);
       return { ...row, time_ms };
     });
@@ -60,8 +61,8 @@ export function readCurrentStandards() {
   }));
 }
 
-// Caller owns the transaction. Only these exact meet/season/course snapshots
-// are replaced; historical editions and unrelated meets remain available.
+// Caller owns the transaction. Use only in staged bootstrap tables or a
+// historical schema. Migration 0007 blocks writes to the legacy public tables.
 export async function applyCurrentStandards(client, current = readCurrentStandards()) {
   for (const meet of current) {
     const sourceId = stableId(`source|${meet.identity}|${JSON.stringify(meet.source)}`);

@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 5000 -H 0.0.0.0 --webpack",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start",
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
@@ -13,17 +13,20 @@
     "db:seed": "node scripts/seed.mjs",
     "test:search": "node scripts/test-search.mjs",
     "test:data": "node scripts/test-current-standards.mjs",
-    "test:ui": "vitest run"
+    "test:ui": "vitest run",
+    "monitor:standards": "node scripts/monitor-standards.mjs",
+    "test:revisions": "node scripts/test-standard-revisions.mjs"
   },
   "dependencies": {
     "drizzle-orm": "^0.45.2",
-    "next": "16.3.4",
+    "next": "16.5.0",
+    "parse5": "^7.3.0",
     "pg": "^8.19.0",
     "postcss-fix-tailwind-urls": "file:./postcss-fix-tailwind-urls",
     "postcss-import": "^16.1.1",
     "react": "19.2.3",
     "react-dom": "19.2.3",
-    "zod": "^4.3.6"
+    "zod": "4.6.6"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.5.8",

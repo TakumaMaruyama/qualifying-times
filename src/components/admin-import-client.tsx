@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 
 import { AdminRecordsEditor } from "@/components/admin-records-editor";
@@ -22,6 +23,10 @@ type PreviewResponse = {
     meet_date_end: string | null;
     metadata: Record<string, unknown> | null;
     exists: boolean;
+    editionId: string | null;
+    editionVersion: number;
+    district: string | null;
+    venue: string | null;
   };
   source: {
     title: string;
@@ -33,6 +38,9 @@ type PreviewResponse = {
     gender: "M" | "F";
     age_min: number;
     age_max: number;
+    grade_min: number | null;
+    grade_max: number | null;
+    region: string | null;
     event_code: string;
     time: string;
     time_ms: number;
@@ -44,6 +52,7 @@ type PreviewResponse = {
     add: number;
     update: number;
     skip: number;
+    remove: number;
     error: number;
   };
 };
@@ -55,16 +64,23 @@ type ImportResponse = {
     add: number;
     update: number;
     skip: number;
+    remove: number;
     error: number;
   };
   errors: Array<{ rowIndex: number | null; message: string }>;
-  sourceId: string | null;
+  editionId: string;
+  revisionId: string;
 };
 
 const LEVEL_LABELS: Record<StandardLevel, string> = {
   national: "全国レベル",
-  kyushu: "九州レベル",
+  kyushu: "地区大会",
   kagoshima: "県レベル（鹿児島）",
+};
+
+const DISTRICT_LABELS = {
+  hokkaido: "北海道", tohoku: "東北", kanto: "関東", hokuriku: "北陸", shinetsu: "信越",
+  tokai: "東海", kinki: "近畿", chugoku: "中国", shikoku: "四国", kyushu: "九州",
 };
 
 const STATUS_LABELS = {
@@ -96,6 +112,9 @@ type AdminImportFormDraft = {
   season: string;
   course: Course;
   meetName: string;
+  venue: string;
+  district: string;
+  effectiveOn: string;
   meetDate: string;
   meetDateEnd: string;
   meetMetadataText: string;
@@ -130,6 +149,9 @@ function readAdminImportDraft(): AdminImportFormDraft | null {
       season: typeof parsed.season === "string" ? parsed.season : String(new Date().getFullYear()),
       course: parsed.course,
       meetName: typeof parsed.meetName === "string" ? parsed.meetName : "サンプル大会",
+      venue: typeof parsed.venue === "string" ? parsed.venue : "",
+      district: typeof parsed.district === "string" ? parsed.district : "",
+      effectiveOn: typeof parsed.effectiveOn === "string" ? parsed.effectiveOn : "",
       meetDate: typeof parsed.meetDate === "string" ? parsed.meetDate : "",
       meetDateEnd: typeof parsed.meetDateEnd === "string" ? parsed.meetDateEnd : "",
       meetMetadataText: typeof parsed.meetMetadataText === "string" ? parsed.meetMetadataText : "",
@@ -185,6 +207,25 @@ function formatMeetDateRange(startDate: string | null, endDate: string | null): 
   return `${startDate} 〜 ${endDate}`;
 }
 
+const originalMediaTypes: Readonly<Record<string, string>> = {
+  pdf: "application/pdf", html: "text/html", htm: "text/html", txt: "text/plain",
+  csv: "text/csv", json: "application/json",
+};
+
+async function readOriginal(file: File) {
+  const mediaType = originalMediaTypes[file.name.split(".").at(-1)?.toLowerCase() ?? ""];
+  if (!mediaType || file.size === 0 || file.size > 8_000_000) {
+    throw new Error("原本には8MB以下のPDF、HTML、TXT、CSV、JSONを選択してください。");
+  }
+  const bodyBase64 = await new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("原本ファイルを読み込めませんでした。"));
+    reader.onload = () => resolve(String(reader.result).split(",", 2)[1]);
+    reader.readAsDataURL(file);
+  });
+  return { title: file.name, mediaType, bodyBase64 };
+}
+
 export function AdminImportClient() {
   const [authenticated, setAuthenticated] = useState(false);
   const [adminToken, setAdminToken] = useState<string | null>(null);
@@ -197,13 +238,18 @@ export function AdminImportClient() {
   const [season, setSeason] = useState(String(new Date().getFullYear()));
   const [course, setCourse] = useState<Course>("SCM");
   const [meetName, setMeetName] = useState("サンプル大会");
+  const [venue, setVenue] = useState("");
+  const [district, setDistrict] = useState("");
+  const [effectiveOn, setEffectiveOn] = useState("");
   const [meetDate, setMeetDate] = useState("");
   const [meetDateEnd, setMeetDateEnd] = useState("");
   const [meetMetadataText, setMeetMetadataText] = useState("");
   const [jsonText, setJsonText] = useState("");
+  const [originalFile, setOriginalFile] = useState<File | null>(null);
 
   const [requestLoading, setRequestLoading] = useState(false);
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
+  const [previewFingerprint, setPreviewFingerprint] = useState<string | null>(null);
   const [importResult, setImportResult] = useState<ImportResponse | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [recordsEditorReloadKey, setRecordsEditorReloadKey] = useState(0);
@@ -255,6 +301,9 @@ export function AdminImportClient() {
     setSeason(draft.season);
     setCourse(draft.course);
     setMeetName(draft.meetName);
+    setVenue(draft.venue);
+    setDistrict(draft.district);
+    setEffectiveOn(draft.effectiveOn);
     setMeetDate(draft.meetDate);
     setMeetDateEnd(draft.meetDateEnd);
     setMeetMetadataText(draft.meetMetadataText);
@@ -267,12 +316,15 @@ export function AdminImportClient() {
       season,
       course,
       meetName,
+      venue,
+      district,
+      effectiveOn,
       meetDate,
       meetDateEnd,
       meetMetadataText,
       jsonText,
     });
-  }, [level, season, course, meetName, meetDate, meetDateEnd, meetMetadataText, jsonText]);
+  }, [level, season, course, meetName, venue, district, effectiveOn, meetDate, meetDateEnd, meetMetadataText, jsonText]);
 
   const seasonError = useMemo(() => {
     const seasonNumber = Number.parseInt(season, 10);
@@ -360,6 +412,20 @@ export function AdminImportClient() {
     }
   };
 
+  const payload = {
+    level, season: Number.parseInt(season, 10), course, meetName: meetName.trim(),
+    venue: venue.trim() || undefined,
+    district: level === "kyushu" ? district || undefined : undefined,
+    effectiveOn: effectiveOn || null,
+    meetDate: meetDate.trim() || null, meetDateEnd: meetDateEnd.trim() || null,
+    meetMetadata: metadataInput.value, jsonText,
+  };
+  const fingerprint = JSON.stringify([
+    payload,
+    originalFile ? [originalFile.name, originalFile.size, originalFile.lastModified] : null,
+  ]);
+  const canStage = preview?.counts.error === 0 && previewFingerprint === fingerprint;
+
   const runAction = async (action: "preview" | "import") => {
     if (seasonError) {
       setActionError(seasonError);
@@ -394,11 +460,16 @@ export function AdminImportClient() {
       return;
     }
 
+    if (action === "import" && !canStage) {
+      setActionError("現在の入力でプレビューを実行してください。");
+      return;
+    }
     setActionError(null);
     setImportResult(null);
     setRequestLoading(true);
 
     try {
+      const original = action === "import" && originalFile ? await readOriginal(originalFile) : undefined;
       const headers: HeadersInit = {
         "Content-Type": "application/json",
       };
@@ -409,16 +480,12 @@ export function AdminImportClient() {
       const response = await fetch(`/api/admin/${action}`, {
         method: "POST",
         headers,
-        body: JSON.stringify({
-          level,
-          season: Number.parseInt(season, 10),
-          course,
-          meetName: meetName.trim(),
-          meetDate: meetDate.trim() === "" ? null : meetDate.trim(),
-          meetDateEnd: meetDateEnd.trim() === "" ? null : meetDateEnd.trim(),
-          meetMetadata: metadataInput.value,
-          jsonText,
-        }),
+        body: JSON.stringify(action === "import" ? {
+          ...payload,
+          expectedEditionId: preview?.meet.editionId,
+          expectedVersion: preview?.meet.editionVersion,
+          original,
+        } : payload),
       });
 
       const body = (await response.json()) as
@@ -437,8 +504,10 @@ export function AdminImportClient() {
 
       if (action === "preview") {
         setPreview(body as PreviewResponse);
+        setPreviewFingerprint(fingerprint);
       } else {
         setImportResult(body as ImportResponse);
+        setPreviewFingerprint(null);
         setRecordsEditorReloadKey((current) => current + 1);
       }
     } catch (error) {
@@ -536,6 +605,31 @@ export function AdminImportClient() {
           {meetNameError ? <p className="mt-1 text-xs text-red-700">{meetNameError}</p> : null}
         </div>
 
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm font-medium">
+            会場（任意）
+            <input value={venue} onChange={(event) => setVenue(event.target.value)}
+              className="mt-1 w-full rounded border border-zinc-300 px-3 py-2" />
+          </label>
+          <label className="text-sm font-medium">
+            標準記録の適用開始日（任意）
+            <input type="date" value={effectiveOn} onChange={(event) => setEffectiveOn(event.target.value)}
+              className="mt-1 w-full rounded border border-zinc-300 px-3 py-2" />
+          </label>
+          {level === "kyushu" ? (
+            <label className="text-sm font-medium">
+              開催地区
+              <select value={district} onChange={(event) => setDistrict(event.target.value)}
+                className="mt-1 w-full rounded border border-zinc-300 px-3 py-2">
+                <option value="">既存大会と照合</option>
+                {Object.entries(DISTRICT_LABELS).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
+
         <div>
           <label className="mb-1 block text-sm font-medium">大会日付（任意）</label>
           <input
@@ -572,12 +666,23 @@ export function AdminImportClient() {
 
         <div>
           <label className="mb-1 block text-sm font-medium">JSON</label>
+          <p className="mb-2 text-sm text-zinc-600">対象水路の全標準を入力してください。今回のJSONに含まれない行は候補から外れます。</p>
           <textarea
             value={jsonText}
             onChange={(event) => setJsonText(event.target.value)}
             className="h-64 w-full rounded border border-zinc-300 px-3 py-2 font-mono text-xs"
           />
         </div>
+
+        <label className="block text-sm font-medium">
+          公式原本ファイル（任意）
+          <input type="file" accept=".pdf,.html,.htm,.txt,.csv,.json"
+            onChange={(event) => {
+              setOriginalFile(event.target.files?.[0] ?? null);
+              setPreviewFingerprint(null);
+            }}
+            className="mt-1 block w-full rounded border border-zinc-300 px-3 py-2" />
+        </label>
 
         {actionError ? <p className="text-sm text-red-700">{actionError}</p> : null}
 
@@ -593,10 +698,10 @@ export function AdminImportClient() {
           <button
             type="button"
             onClick={() => runAction("import")}
-            disabled={requestLoading}
+            disabled={requestLoading || !canStage}
             className="rounded bg-emerald-700 px-4 py-2 text-white disabled:opacity-60"
           >
-            確定して登録
+            公開候補を作成
           </button>
         </div>
       </section>
@@ -609,12 +714,12 @@ export function AdminImportClient() {
             {COURSE_LABELS[preview.meet.course]}）
           </p>
           <p className="text-sm">
-            大会日付: {formatMeetDateRange(preview.meet.meet_date, preview.meet.meet_date_end)}
+            会場 {preview.meet.venue ?? "未特定"} / 日付 {formatMeetDateRange(preview.meet.meet_date, preview.meet.meet_date_end)}
           </p>
-          <p className="text-sm">大会の状態: {preview.meet.exists ? "既存大会を更新" : "新規大会を作成"}</p>
+          <p className="text-sm">大会の状態: {preview.meet.exists ? "既存大会の変更候補" : "新規大会の公開候補"}</p>
           <p className="text-sm">
             追加: {preview.counts.add} / 更新: {preview.counts.update} / スキップ: {preview.counts.skip} /
-            エラー: {preview.counts.error}
+            候補から外れる行: {preview.counts.remove} / エラー: {preview.counts.error}
           </p>
 
           {preview.errors.length > 0 ? (
@@ -638,6 +743,7 @@ export function AdminImportClient() {
                   <th className="py-2 pr-3">gender</th>
                   <th className="py-2 pr-3">age_min</th>
                   <th className="py-2 pr-3">age_max</th>
+                  <th className="py-2 pr-3">地域・学年</th>
                   <th className="py-2 pr-3">event_code</th>
                   <th className="py-2 pr-3">time</th>
                   <th className="py-2">status</th>
@@ -650,6 +756,7 @@ export function AdminImportClient() {
                     <td className="py-2 pr-3">{row.gender}</td>
                     <td className="py-2 pr-3">{row.age_min}</td>
                     <td className="py-2 pr-3">{row.age_max}</td>
+                    <td className="py-2 pr-3">{row.region ?? "共通"} / {row.grade_min === null ? "共通" : `${row.grade_min}–${row.grade_max}`}</td>
                     <td className="py-2 pr-3">{row.event_code}</td>
                     <td className="py-2 pr-3">{row.time}</td>
                     <td className="py-2">{STATUS_LABELS[row.status]}</td>
@@ -663,8 +770,9 @@ export function AdminImportClient() {
 
       {importResult ? (
         <section className="rounded border border-emerald-300 bg-emerald-50 p-6 text-sm">
-          <h2 className="mb-2 text-lg font-semibold">登録結果</h2>
-          <p>
+          <h2 className="mb-2 text-lg font-semibold">公開候補を作成しました</h2>
+          <Link className="underline" href={`/admin/monitor?edition=${importResult.editionId}&revision=${importResult.revisionId}`}>版の差分と原本を確認</Link>
+          <p className="mt-2">
             追加: {importResult.counts.add} / 更新: {importResult.counts.update} / スキップ:
             {importResult.counts.skip} / エラー: {importResult.counts.error}
           </p>

@@ -30,3 +30,14 @@ export function isAdminRequest(request: NextRequest): boolean {
     return false;
   }
 }
+
+export function isSameOriginAdminRequest(request: NextRequest): boolean {
+  const origin = request.headers.get("origin");
+  const fetchSite = request.headers.get("sec-fetch-site");
+  if (!origin || (fetchSite && fetchSite !== "same-origin")) return false;
+  const forwardedProtocol = request.headers.get("x-forwarded-proto");
+  const protocol = forwardedProtocol === "https" || forwardedProtocol === "http"
+    ? forwardedProtocol : request.nextUrl.protocol.slice(0, -1);
+  const host = request.headers.get("host");
+  return origin === request.nextUrl.origin || (host !== null && origin === `${protocol}://${host}`);
+}

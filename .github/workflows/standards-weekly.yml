@@ -1,0 +1,85 @@
+name: Standards monitoring trial
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Read-only source scan, or authenticated trial with no publishing'
+        required: true
+        type: choice
+        options:
+          - scan-only
+          - trial
+        default: scan-only
+      source:
+        description: 'Optional registered source ID in scan-only mode'
+        required: false
+        type: string
+
+permissions: {}
+
+jobs:
+  trial:
+    if: >-
+      github.repository == 'TakumaMaruyama/qualifying-times' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'TakumaMaruyama/qualifying-times/.github/workflows/standards-weekly.yml@refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      inputs.mode == 'trial' &&
+      vars.STANDARDS_WEEKLY_TRIAL_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 28
+    concurrency:
+      group: weekly-standards-trial
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error
+      - name: Retrieve and report official sources
+        env:
+          MONITOR_TRIAL_SOURCE: ${{ inputs.source }}
+          STANDARDS_WEEKLY_TRIAL_ENABLED: ${{ vars.STANDARDS_WEEKLY_TRIAL_ENABLED }}
+          STANDARDS_WEEKLY_REPORT_URL: ${{ vars.STANDARDS_WEEKLY_REPORT_URL }}
+        run: |
+          if [ -n "$MONITOR_TRIAL_SOURCE" ]; then
+            echo 'A single source can only be selected in scan-only mode.'
+            exit 1
+          fi
+          node scripts/monitor-weekly.mjs --report
+
+  dry_run:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      inputs.mode == 'scan-only' &&
+      github.repository == 'TakumaMaruyama/qualifying-times'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund --loglevel=error
+      - name: Retrieve official sources without reporting
+        env:
+          MONITOR_DRY_RUN_SOURCE: ${{ inputs.source }}
+        run: |
+          if [ -n "$MONITOR_DRY_RUN_SOURCE" ]; then
+            node scripts/monitor-weekly.mjs --dry-run "$MONITOR_DRY_RUN_SOURCE"
+          else
+            node scripts/monitor-weekly.mjs --dry-run
+          fi
