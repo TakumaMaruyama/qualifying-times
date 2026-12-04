@@ -1,0 +1,841 @@
+[
+  {
+    "group": "regional",
+    "id": "hokkaido-junior-indoor",
+    "title": "北海道ジュニア室内",
+    "url": "https://hokkaido-swim.com/公式公認競技会日程/",
+    "mode": "watch",
+    "match": "ジュニア室内"
+  },
+  {
+    "group": "regional",
+    "id": "hokkaido-championship",
+    "title": "北海道選手権",
+    "url": "https://hokkaido-swim.com/公式公認競技会日程/",
+    "mode": "watch",
+    "match": "北海道選手権"
+  },
+  {
+    "group": "regional",
+    "id": "hokkaido-new-year",
+    "title": "第53回 JSCA新年フェスティバル北海道",
+    "url": "https://sc-hokkaido.jp/free/kyougi",
+    "mode": "watch",
+    "match": "新年",
+    "scope": {
+      "season": 2026,
+      "round": 53,
+      "meetingDate": "2027-01-10"
+    },
+    "documents": [
+      {
+        "title": "第53回JSCA新年フェスティバル 訂正要項",
+        "url": "https://cdn.goope.jp/15258/261107111851-6aee8a8bba5d8.pdf",
+        "pages": [
+          1
+        ]
+      },
+      {
+        "title": "第53回JSCA新年フェスティバル 参加標準記録表",
+        "url": "https://cdn.goope.jp/15258/261105175840-6aec454003053.pdf",
+        "pages": [
+          1
+        ]
+      }
+    ]
+  },
+  {
+    "group": "regional",
+    "id": "tohoku-junior",
+    "title": "東北ジュニア",
+    "url": "https://tohokuswim.net/aomori/?page_id=5494",
+    "mode": "watch",
+    "match": "ジュニア"
+  },
+  {
+    "group": "regional",
+    "id": "ibaraki-yume",
+    "title": "いきいき茨城ゆめカップ",
+    "url": "https://b3dd16ff-a684-4c41-bfb8-612ebbde3578.filesusr.com/ugd/176d24_34ea3ef8dc8a4a2784215d2b56b335d6.pdf",
+    "mode": "watch"
+  },
+  {
+    "group": "regional",
+    "id": "hokuriku-club",
+    "title": "北陸クラブ対抗",
+    "url": "https://sc-hokuriku.jp/_wp/wp-content/uploads/2026/03/競技会要項2026年度.pdf",
+    "mode": "watch",
+    "match": "クラブ対抗",
+    "notices": [
+      {
+        "title": "北陸 競技会日程",
+        "url": "https://sc-hokuriku.jp/competition/"
+      },
+      {
+        "title": "北陸 お知らせ",
+        "url": "https://sc-hokuriku.jp/news/"
+      }
+    ]
+  },
+  {
+    "group": "regional",
+    "id": "hokuriku-new-year",
+    "title": "新年フェス北陸",
+    "url": "https://sc-hokuriku.jp/_wp/wp-content/uploads/2026/03/競技会要項2026年度.pdf",
+    "mode": "watch",
+    "match": "新年",
+    "notices": [
+      {
+        "title": "北陸 競技会日程",
+        "url": "https://sc-hokuriku.jp/competition/"
+      },
+      {
+        "title": "北陸 お知らせ",
+        "url": "https://sc-hokuriku.jp/news/"
+      }
+    ]
+  },
+  {
+    "group": "regional",
+    "id": "shinetsu-grade",
+    "title": "信越小学生学年別",
+    "url": "https://scshin-etsu.jp/2026/guide/20260628.pdf",
+    "mode": "watch",
+    "match": "学年別",
+    "notices": [
+      {
+        "title": "日本SC協会信越支部 競技会情報",
+        "url": "https://scshin-etsu.jp/championships"
+      }
+    ]
+  },
+  {
+    "group": "regional",
+    "id": "hamanawan",
+    "title": "第40回 浜名湾短水路",
+    "url": "https://www.shizuoka-swim.jp/08hamanawantansui.pdf",
+    "mode": "shadow",
+    "match": "浜名湾短水路",
+    "pages": [
+      2,
+      3
+    ],
+    "notices": [
+      {
+        "title": "静岡県水泳連盟 競泳の競技会日程",
+        "url": "https://www.shizuoka-swim.jp/kyougi_kyouei.html"
+      }
+    ],
+    "scope": {
+      "season": 2026,
+      "round": 40,
+      "conditions": "静岡県選手登録・県外選手登録、学年区分",
+      "meetingDate": "2026-06-27〜28"
+    }
+  },
+  {
+    "group": "regional",
+    "id": "chubu-junior",
+    "title": "中部日本ジュニア",
+    "url": "https://iswim.jp/wp-content/uploads/2026/03/中部ジュニア.pdf",
+    "mode": "watch"
+  },
+  {
+    "group": "regional",
+    "id": "tokai-short-course",
+    "title": "JSCA東海短水路",
+    "url": "https://sc-tokai.net/wp-content/uploads/2026/09/373b2e37e895e4eb8a13b45267c3744e.pdf",
+    "mode": "watch"
+  },
+  {
+    "group": "regional",
+    "id": "kinki-sc",
+    "title": "近畿SC選手権",
+    "url": "https://sc-kinki.net/bp-2026-3-13/",
+    "mode": "watch"
+  },
+  {
+    "group": "regional",
+    "id": "kansai-junior",
+    "title": "関西選手権ジュニア",
+    "url": "https://kyoto-swim.org/hp/wp-content/uploads/2026/03/youkou_kansaijr2026.pdf",
+    "mode": "watch"
+  },
+  {
+    "group": "regional",
+    "id": "wakayama-open",
+    "title": "わかやまオープン",
+    "url": "https://www.wakayama-swim.or.jp/schedule/2026/3026619/3026619.pdf",
+    "mode": "watch",
+    "match": "わかやまオープン",
+    "notices": [
+      {
+        "title": "和歌山県水泳連盟 2026年度競技会日程",
+        "url": "https://www.wakayama-swim.or.jp/schedule/2026/index.html"
+      }
+    ]
+  },
+  {
+    "group": "regional",
+    "id": "chugoku-spring",
+    "title": "中国春季",
+    "url": "https://swim34.org/?page_id=4574",
+    "mode": "watch",
+    "match": "春季"
+  },
+  {
+    "group": "regional",
+    "id": "chugoku-students",
+    "title": "中国小中高選手権",
+    "url": "https://swim34.org/?page_id=4574",
+    "mode": "watch",
+    "match": "小中高"
+  },
+  {
+    "group": "regional",
+    "id": "kirara-cup",
+    "title": "きららカップ",
+    "url": "http://ymgswim.or.jp/Swimming/2026/3526798/3526798-20261029.pdf",
+    "mode": "watch",
+    "manualOnly": true
+  },
+  {
+    "group": "regional",
+    "id": "shikoku-sc",
+    "title": "四国SC対抗",
+    "url": "https://sc-shikoku.net/kochi/wp-content/uploads/2026/02/52_ScTaiko_yoko.pdf",
+    "mode": "watch",
+    "match": "対抗",
+    "notices": [
+      {
+        "title": "日本SC協会四国支部 競技会日程",
+        "url": "https://sc-shikoku.net/?page_id=114"
+      },
+      {
+        "title": "日本SC協会高知地域 競技会情報",
+        "url": "https://sc-shikoku.net/kochi/?page_id=13"
+      }
+    ]
+  },
+  {
+    "group": "regional",
+    "id": "shikoku-children",
+    "title": "四国学童選手権",
+    "url": "https://www.swim-kochi.org/meet/id/cml4zh8qt000ca0x9gtwhv6vk",
+    "mode": "watch"
+  },
+  {
+    "group": "regional",
+    "id": "shikoku-new-year",
+    "title": "新年フェス四国",
+    "url": "https://sc-shikoku.net/kochi/wp-content/uploads/2026/11/26_sinnen_Yoko.pdf",
+    "mode": "watch",
+    "match": "新年",
+    "notices": [
+      {
+        "title": "日本SC協会四国支部 競技会日程",
+        "url": "https://sc-shikoku.net/?page_id=114"
+      },
+      {
+        "title": "日本SC協会高知地域 競技会情報",
+        "url": "https://sc-shikoku.net/kochi/?page_id=13"
+      }
+    ]
+  },
+  {
+    "group": "regional",
+    "id": "kyushu-sc-spring",
+    "title": "全九州SC春季",
+    "url": "https://saga-swim.jp/wp-content/uploads/2026/01/00-01-2025全九州春季）標準記録.pdf",
+    "mode": "watch",
+    "scope": {
+      "season": 2025
+    }
+  },
+  {
+    "group": "regional",
+    "id": "western-age-group",
+    "title": "西日本年齢別",
+    "url": "https://www.fukuoka-swim.com/202605nishinihon/",
+    "mode": "watch",
+    "match": "西日本年齢別",
+    "edition": {
+      "level": "kyushu",
+      "season": 2026,
+      "name": "西日本年齢別",
+      "courses": [
+        "ANY"
+      ]
+    },
+    "editionEvidenceUrls": [
+      "https://nagasaki-swim.jp/wp-content/uploads/2026/02/2026西日本年齢別.pdf"
+    ],
+    "documents": [
+      {
+        "title": "2026年度 参加標準記録（確定）",
+        "url": "https://nagasaki-swim.jp/wp-content/uploads/2026/02/2026西日本年齢別.pdf",
+        "pages": [
+          1
+        ]
+      }
+    ]
+  },
+  {
+    "group": "regional",
+    "id": "kyushu-sc-summer",
+    "title": "全九州SC夏季",
+    "url": "https://www.oita-swim.com/swim/2026/etc/20260730-31_StandardRecord.pdf",
+    "mode": "watch",
+    "match": "標準記録",
+    "notices": [
+      {
+        "title": "全九州SC夏季 競技会情報",
+        "url": "https://www.oita-swim.com/swim/2026/All-KyushuSC/20260730-31.html"
+      }
+    ]
+  },
+  {
+    "group": "regional",
+    "id": "kyushu-junior",
+    "title": "九州ジュニア",
+    "url": "https://www.fukuoka-swim.com/kyushujunior2026/",
+    "mode": "watch"
+  },
+  {
+    "group": "regional",
+    "id": "kyushu-cup",
+    "title": "第47回 九州カップ",
+    "url": "https://www.fukuoka-swim.com/4026702/",
+    "mode": "shadow",
+    "match": "九州カップ",
+    "scope": {
+      "season": 2026,
+      "round": 47,
+      "conditions": "日水連資格級の参加標準表",
+      "meetingDate": "2027-02-06〜07"
+    },
+    "documents": [
+      {
+        "title": "第47回九州カップ参加標準記録",
+        "url": "https://www.fukuoka-swim.com/wp-content/uploads/2026/11/第４７回九州カップ水泳競技大会参加標準記録.pdf",
+        "pages": [
+          1
+        ]
+      }
+    ]
+  },
+  {
+    "group": "shared",
+    "id": "tokyo-sc-invitational",
+    "title": "東京SC招待",
+    "url": "https://tokyo-swim.org/?p=21685",
+    "mode": "watch"
+  },
+  {
+    "group": "shared",
+    "id": "konami-open",
+    "title": "コナミオープン",
+    "url": "https://www.konamiopen.jp/2027/file/information_1st.pdf",
+    "mode": "watch"
+  },
+  {
+    "group": "national",
+    "id": "jsf-swimming",
+    "title": "日本水泳連盟 競泳・標準記録目次",
+    "url": "https://aquatics.or.jp/swim/",
+    "mode": "watch",
+    "match": "標準記録"
+  },
+  {
+    "group": "national",
+    "id": "national-standards-2026",
+    "title": "日本水泳連盟 2026年度参加標準記録",
+    "url": "https://aquatics.or.jp/committee_news/58167/",
+    "mode": "watch"
+  },
+  {
+    "group": "national",
+    "id": "national-high-school-2026",
+    "title": "2026年度 日本高等学校選手権",
+    "url": "https://aquatics.or.jp/swim/japan_record/2026/03/",
+    "mode": "watch"
+  },
+  {
+    "group": "national",
+    "id": "national-middle-school-2026",
+    "title": "2026年度 全国中学校水泳競技大会",
+    "url": "https://aquatics.or.jp/swim/japan_record/2026/04/",
+    "mode": "watch"
+  },
+  {
+    "group": "national",
+    "id": "national-university-2026",
+    "title": "2026年度 日本学生選手権",
+    "url": "https://aquatics.or.jp/swim/japan_record/2026/06/",
+    "mode": "watch"
+  },
+  {
+    "group": "national",
+    "id": "japan-championship-2026",
+    "title": "2026年度 日本選手権・ジュニア特例枠",
+    "url": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/03/2026標準記録_日本選手権_260315-1.pdf",
+    "mode": "watch",
+    "pages": [
+      1
+    ]
+  },
+  {
+    "group": "national",
+    "id": "japan-open-2026",
+    "title": "ジャパンオープン2026",
+    "url": "https://aquatics.or.jp/swim/japan_record/2026/10/",
+    "mode": "eligible",
+    "profile": {
+      "type": "japan-open-html",
+      "season": 2026,
+      "rowCount": 64
+    },
+    "edition": {
+      "level": "national",
+      "season": 2026,
+      "name": "ジャパンオープン",
+      "courses": [
+        "SCM",
+        "LCM"
+      ]
+    },
+    "pdfCounterpart": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/03/26-22_ジャパンオープン2026_260709.pdf",
+    "documents": [
+      {
+        "title": "ジャパンオープン2026大会要項",
+        "url": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/03/26-22_ジャパンオープン2026_260709.pdf",
+        "pages": [
+          1,
+          2
+        ]
+      }
+    ]
+  },
+  {
+    "group": "national",
+    "id": "joc-summer-2026",
+    "title": "第49回 全国JO夏季",
+    "url": "https://aquatics.or.jp/swim/japan_record/2026/05/",
+    "mode": "shadow",
+    "profile": {
+      "type": "joc-html",
+      "season": 2026,
+      "round": 49,
+      "kind": "夏",
+      "rowCount": 360
+    },
+    "edition": {
+      "level": "national",
+      "season": 2026,
+      "name": "全国JOCジュニアオリンピックカップ夏季水泳競技大会",
+      "courses": [
+        "SCM",
+        "LCM"
+      ]
+    },
+    "match": "夏季",
+    "notices": [
+      {
+        "title": "日本水泳連盟 2026年度参加標準記録の告知",
+        "url": "https://aquatics.or.jp/committee_news/58167/"
+      }
+    ],
+    "documents": [
+      {
+        "title": "第49回夏季JO参加標準記録（PDF）",
+        "url": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/03/2026標準記録_夏季ＪＯ_260315.pdf",
+        "pages": [
+          1
+        ]
+      }
+    ],
+    "scope": {
+      "season": 2026,
+      "round": 49,
+      "conditions": "男女・短水路／長水路・年齢区分"
+    }
+  },
+  {
+    "group": "national",
+    "id": "joc-spring-2025",
+    "title": "第48回 全国JO春季",
+    "url": "https://aquatics.or.jp/swim/japan_record/2025/11/",
+    "mode": "eligible",
+    "profile": {
+      "type": "joc-html",
+      "season": 2025,
+      "round": 48,
+      "kind": "春",
+      "rowCount": 368
+    },
+    "edition": {
+      "level": "national",
+      "season": 2025,
+      "name": "全国JOCジュニアオリンピックカップ春季水泳競技大会",
+      "courses": [
+        "SCM",
+        "LCM"
+      ]
+    }
+  },
+  {
+    "group": "national",
+    "id": "joc-spring-2026",
+    "title": "第49回 全国JO春季",
+    "url": "https://aquatics.or.jp/swim/japan_record/2026/11/",
+    "mode": "watch",
+    "profile": {
+      "type": "joc-html",
+      "season": 2026,
+      "round": 49,
+      "kind": "春",
+      "rowCount": 368
+    },
+    "edition": {
+      "level": "national",
+      "season": 2026,
+      "name": "全国JOCジュニアオリンピックカップ春季水泳競技大会",
+      "courses": [
+        "SCM",
+        "LCM"
+      ]
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-index",
+    "title": "日本水泳連盟 2026年度競泳資格級目次",
+    "url": "https://aquatics.or.jp/swim/",
+    "mode": "watch",
+    "match": "資格級"
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-mens-over19",
+    "title": "2026年度 競泳資格級 男子19歳以上",
+    "url": "https://aquatics.or.jp/swim/qualification/mens_over19/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "男子",
+      "age": "19歳以上"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-mens-17-18",
+    "title": "2026年度 競泳資格級 男子17〜18歳",
+    "url": "https://aquatics.or.jp/swim/qualification/mens_17-18/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "男子",
+      "age": "17〜18歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-mens-15-16",
+    "title": "2026年度 競泳資格級 男子15〜16歳",
+    "url": "https://aquatics.or.jp/swim/qualification/mens_15-16/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "男子",
+      "age": "15〜16歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-mens-14",
+    "title": "2026年度 競泳資格級 男子14歳",
+    "url": "https://aquatics.or.jp/swim/qualification/mens_14/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "男子",
+      "age": "14歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-mens-13",
+    "title": "2026年度 競泳資格級 男子13歳",
+    "url": "https://aquatics.or.jp/swim/qualification/mens_13/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "男子",
+      "age": "13歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-mens-12",
+    "title": "2026年度 競泳資格級 男子12歳",
+    "url": "https://aquatics.or.jp/swim/qualification/mens_12/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "男子",
+      "age": "12歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-mens-11",
+    "title": "2026年度 競泳資格級 男子11歳",
+    "url": "https://aquatics.or.jp/swim/qualification/mens_11/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "男子",
+      "age": "11歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-mens-10",
+    "title": "2026年度 競泳資格級 男子10歳",
+    "url": "https://aquatics.or.jp/swim/qualification/mens_10/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "男子",
+      "age": "10歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-mens-09",
+    "title": "2026年度 競泳資格級 男子9歳",
+    "url": "https://aquatics.or.jp/swim/qualification/mens_09/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "男子",
+      "age": "9歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-mens-under08",
+    "title": "2026年度 競泳資格級 男子8歳以下",
+    "url": "https://aquatics.or.jp/swim/qualification/mens_under08/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "男子",
+      "age": "8歳以下"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-woman-over19",
+    "title": "2026年度 競泳資格級 女子19歳以上",
+    "url": "https://aquatics.or.jp/swim/qualification/woman_over19/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "女子",
+      "age": "19歳以上"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-woman-17-18",
+    "title": "2026年度 競泳資格級 女子17〜18歳",
+    "url": "https://aquatics.or.jp/swim/qualification/woman_17-18/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "女子",
+      "age": "17〜18歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-woman-15-16",
+    "title": "2026年度 競泳資格級 女子15〜16歳",
+    "url": "https://aquatics.or.jp/swim/qualification/woman_15-16/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "女子",
+      "age": "15〜16歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-woman-14",
+    "title": "2026年度 競泳資格級 女子14歳",
+    "url": "https://aquatics.or.jp/swim/qualification/woman_14/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "女子",
+      "age": "14歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-woman-13",
+    "title": "2026年度 競泳資格級 女子13歳",
+    "url": "https://aquatics.or.jp/swim/qualification/woman_13/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "女子",
+      "age": "13歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-woman-12",
+    "title": "2026年度 競泳資格級 女子12歳",
+    "url": "https://aquatics.or.jp/swim/qualification/woman_12/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "女子",
+      "age": "12歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-woman-11",
+    "title": "2026年度 競泳資格級 女子11歳",
+    "url": "https://aquatics.or.jp/swim/qualification/woman_11/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "女子",
+      "age": "11歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-woman-10",
+    "title": "2026年度 競泳資格級 女子10歳",
+    "url": "https://aquatics.or.jp/swim/qualification/woman_10/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "女子",
+      "age": "10歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-woman-09",
+    "title": "2026年度 競泳資格級 女子9歳",
+    "url": "https://aquatics.or.jp/swim/qualification/woman_09/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "女子",
+      "age": "9歳"
+    }
+  },
+  {
+    "group": "qualification",
+    "id": "jsf-qualification-woman-under08",
+    "title": "2026年度 競泳資格級 女子8歳以下",
+    "url": "https://aquatics.or.jp/swim/qualification/woman_under08/",
+    "mode": "watch",
+    "scope": {
+      "season": 2026,
+      "sex": "女子",
+      "age": "8歳以下"
+    }
+  },
+  {
+    "group": "development",
+    "id": "jsf-development",
+    "title": "日本水泳連盟 2026年度インター・ナショナル強化標準",
+    "url": "https://aquatics.or.jp/committee_news/56717/",
+    "mode": "watch"
+  },
+  {
+    "group": "selection",
+    "id": "national-selection-2027",
+    "title": "2027年度 国際大会選考・派遣標準記録",
+    "url": "https://aquatics.or.jp/trial/66182/",
+    "mode": "watch",
+    "match": "派遣標準記録",
+    "documents": [
+      {
+        "title": "2027年度国際大会派遣標準記録",
+        "url": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/11/2027年度国際大会派遣標準記録-202611.18現在.pdf",
+        "pages": [
+          1
+        ]
+      }
+    ]
+  },
+  {
+    "group": "kagoshima",
+    "id": "kagoshima-championship",
+    "title": "鹿児島県選手権・夏季JO予選",
+    "url": "https://www.kagoshima-swim.com/new/wp-content/uploads/2026/05/20260704_001rev2.pdf",
+    "mode": "watch",
+    "pages": [
+      5
+    ],
+    "edition": {
+      "level": "kagoshima",
+      "season": 2026,
+      "name": "鹿児島県選手権（兼 全国JOCジュニアオリンピックカップ夏季予選）",
+      "courses": [
+        "ANY"
+      ]
+    },
+    "editionEvidenceUrls": [
+      "https://www.kagoshima-swim.com/new/wp-content/uploads/2026/05/20260704_001rev2.pdf"
+    ]
+  },
+  {
+    "group": "kagoshima",
+    "id": "sakurajima-cup",
+    "title": "桜島カップ",
+    "url": "https://www.kagoshima-swim.com/new/wp-content/uploads/2026/02/74f1be3404d04a86c64926d3661da4db.pdf",
+    "mode": "watch",
+    "pages": [
+      1
+    ],
+    "edition": {
+      "level": "kagoshima",
+      "season": 2026,
+      "name": "桜島カップ",
+      "courses": [
+        "ANY"
+      ]
+    },
+    "editionEvidenceUrls": [
+      "https://www.kagoshima-swim.com/new/wp-content/uploads/2026/02/74f1be3404d04a86c64926d3661da4db.pdf"
+    ]
+  },
+  {
+    "group": "kagoshima",
+    "id": "kagoshima-short-course",
+    "title": "第46回 鹿児島県短水路記録会",
+    "url": "https://www.kagoshima-swim.com/new/wp-content/uploads/2026/09/20261101_001.pdf",
+    "mode": "watch",
+    "match": "鹿児島県短水路水泳記録会",
+    "scope": {
+      "season": 2026,
+      "round": 46
+    },
+    "notices": [
+      {
+        "title": "第46回鹿児島県短水路水泳記録会 大会案内",
+        "url": "https://www.kagoshima-swim.com/competition/【大会案内】第46回鹿児島県短水路水泳記録会につ/"
+      }
+    ]
+  }
+]
