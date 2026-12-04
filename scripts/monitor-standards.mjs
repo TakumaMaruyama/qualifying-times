@@ -46,10 +46,8 @@ async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 15, connectionTimeoutMillis: 5000 });
   pool.on("error", () => fail("監視ジョブとデータベースの接続が中断しました。"));
   try {
-    const monitor = createMonitorService(pool, {
-      observeOnly: process.env.STANDARDS_MONITOR_OBSERVE_ONLY === "1",
-    });
     if (mode === "--source") {
+      const monitor = createMonitorService(pool);
       const result = await monitor.enqueueMonitorCheck(sourceId, "operator-cli");
       report(result);
       if (result?.outcome === "failed") process.exitCode = 1;

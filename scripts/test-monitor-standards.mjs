@@ -88,7 +88,7 @@ try {
     return htmlResponse(next);
   };
   const monitor = createMonitorService(pool, { fetcher, allowedAuto: [source.id],
-    verifyPdf: async (_body, rows) => ({ code: paperCode, scopes: identifyPaperScope ? rows.slice(0, 1) : undefined }) });
+    observeOnly: false, verifyPdf: async (_body, rows) => ({ code: paperCode, scopes: identifyPaperScope ? rows.slice(0, 1) : undefined }) });
   const update = async (html, outcome) => {
     responses = Array.isArray(html) ? html : [html];
     assert.equal((await monitor.enqueueMonitorCheck(source.id, "test-admin")).outcome, outcome);
@@ -221,25 +221,45 @@ try {
   let publishedPdf = demoPdf;
   const regionalFetcher = async (url) => url.endsWith(".pdf")
     ? new Response(publishedPdf, { headers: { "content-type": "application/pdf" } }) : htmlResponse("<!doctype html><title>西日本年齢別</title><p>競技大会</p>");
-  const regionalMonitor = createMonitorService(pool, { fetcher: regionalFetcher });
-  assert.equal((await regionalMonitor.enqueueMonitorCheck(regional.id, "test")).outcome, "baseline");
+  const observationEnv = "STANDARDS_MONITOR_OBSERVE_ONLY";
+  const savedObservationSetting = process.env[observationEnv];
+  function regionalMonitorWithSetting(value) {
+    if (value === undefined) delete process.env[observationEnv];
+    else process.env[observationEnv] = value;
+    try {
+      return createMonitorService(pool, { fetcher: regionalFetcher });
+    } finally {
+      if (savedObservationSetting === undefined) delete process.env[observationEnv];
+      else process.env[observationEnv] = savedObservationSetting;
+    }
+  }
+  const defaultRegionalMonitor = regionalMonitorWithSetting(undefined);
+  const regularRegionalMonitor = regionalMonitorWithSetting("0");
+  assert.equal((await defaultRegionalMonitor.enqueueMonitorCheck(regional.id, "test")).outcome, "baseline");
   publishedPdf = Buffer.from("%PDF-1.7 revised-test-double");
   const [regionalProof] = await gatherWeeklySources([regional], regionalFetcher);
-  for (let pass = 0; pass < 2; pass++) {
-    const observation = await regionalMonitor.checkSource(regional, { expectedFingerprint: regionalProof.fingerprint, observeOnly: true });
+  const observeRegionalChange = [
+    () => defaultRegionalMonitor.enqueueMonitorCheck(regional.id, "test"),
+    () => regionalMonitorWithSetting("1").checkSource(regional, { expectedFingerprint: regionalProof.fingerprint }),
+    () => regionalMonitorWithSetting("").checkSource(regional, { expectedFingerprint: regionalProof.fingerprint }),
+    () => regionalMonitorWithSetting("false").checkSource(regional, { expectedFingerprint: regionalProof.fingerprint }),
+    () => regularRegionalMonitor.checkSource(regional, { expectedFingerprint: regionalProof.fingerprint, observeOnly: true }),
+  ];
+  for (const observeChange of observeRegionalChange) {
+    const observation = await observeChange();
     assert.equal(observation.code, "notice");
     const duringObservation = await revisions.getRevisionState(regionalBaseline.editionId);
     assert.equal(duringObservation.held, false);
     assert.equal(duringObservation.activeRevisionId, regionalBaseline.id);
   }
-  const regularCheck = await regionalMonitor.checkSource(regional, { expectedFingerprint: regionalProof.fingerprint });
+  const regularCheck = await regularRegionalMonitor.checkSource(regional, { expectedFingerprint: regionalProof.fingerprint });
   assert.equal(regularCheck.code, "notice");
   const heldState = await revisions.getRevisionState(regionalBaseline.editionId);
   assert.equal(heldState.held, true);
   assert.equal(heldState.holdScopes, null);
   assert.equal(heldState.activeRevisionId, regionalBaseline.id);
-  assert.equal((await regionalMonitor.enqueueMonitorCheck(regional.id, "test")).outcome, "unchanged");
-  const regionalAlerts = (await regionalMonitor.getMonitorAdminStatus()).alerts.filter((alert) => alert.sourceId === regional.id);
+  assert.equal((await regularRegionalMonitor.enqueueMonitorCheck(regional.id, "test")).outcome, "unchanged");
+  const regionalAlerts = (await regularRegionalMonitor.getMonitorAdminStatus()).alerts.filter((alert) => alert.sourceId === regional.id);
   assert.equal(regionalAlerts.length, 1);
   assert.equal(regionalAlerts[0].code, "notice");
   assert.ok(regionalAlerts[0].artifacts.some(({ sha256 }) => sha256 === digest(publishedPdf)));

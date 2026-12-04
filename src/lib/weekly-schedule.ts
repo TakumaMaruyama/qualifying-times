@@ -1,6 +1,7 @@
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 const JST_OFFSET_MS = 9 * HOUR_MS;
+const WEEKLY_START_MS = 9 * HOUR_MS;
 
 export function getWeeklyWindow(now = new Date()) {
   const inJst = new Date(now.getTime() + JST_OFFSET_MS);
@@ -9,9 +10,9 @@ export function getWeeklyWindow(now = new Date()) {
   const monday = mondayJst - JST_OFFSET_MS;
   return {
     weekKey: new Date(mondayJst).toISOString().slice(0, 10),
-    scheduledAt: new Date(monday + 7 * HOUR_MS + 17 * 60_000).toISOString(),
+    scheduledAt: new Date(monday + WEEKLY_START_MS).toISOString(),
     deadlineAt: new Date(monday + 10 * HOUR_MS).toISOString(),
-    nextScheduledAt: new Date(monday + 7 * DAY_MS + 7 * HOUR_MS + 17 * 60_000).toISOString(),
+    nextScheduledAt: new Date(monday + 7 * DAY_MS + WEEKLY_START_MS).toISOString(),
   };
 }
 

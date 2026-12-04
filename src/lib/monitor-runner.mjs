@@ -244,7 +244,11 @@ async function finish(client, checkId, sourceId, result) {
   }
 }
 
-export function createMonitorService(pool, { fetcher = fetch, allowedAuto = [], revisions, observeOnly = false, verifyPdf = verifyJapanOpenPdf } = {}) {
+export function monitorObservationOnlyEnabled() {
+  return process.env.STANDARDS_MONITOR_OBSERVE_ONLY !== "0";
+}
+
+export function createMonitorService(pool, { fetcher = fetch, allowedAuto = [], revisions, observeOnly = monitorObservationOnlyEnabled(), verifyPdf = verifyJapanOpenPdf } = {}) {
   async function queueSource(source, requestBy) {
     const requested = (await pool.query(`INSERT INTO standard_monitor_checks (source_id,requested_by) VALUES ($1,$2)
       ON CONFLICT (source_id) WHERE finished_at IS NULL DO UPDATE SET requested_by=CASE WHEN excluded.requested_by=$3

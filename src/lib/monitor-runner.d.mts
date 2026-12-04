@@ -13,6 +13,7 @@ export type MonitorAdminStatus = {
     artifacts: Array<{ title: string; url: string; sha256: string; observedAt: string; archiveUrl: string }>;
   }>;
 };
+export function monitorObservationOnlyEnabled(): boolean;
 export function createMonitorService(pool: Pool, options?: { fetcher?: typeof fetch; allowedAuto?: string[]; observeOnly?: boolean }): {
   enqueueMonitorCheck(sourceId: string, requestBy: string): Promise<MonitorCheckResult | null>;
   checkSource(source: { id: string; url: string; title: string }, options?: {

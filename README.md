@@ -14,7 +14,7 @@ Next.js (App Router) + TypeScript + Tailwind + Drizzle + PostgreSQL で作成し
 - 誤りが疑われる条件は管理画面で保留できます。確認後には公開版へ復帰、別の正しい版へ差し戻し、または誤版を取り下げます。操作手順と既存DBの移行順序は[版管理・DB移行の手順](docs/standards-revisions.md)を参照してください。
 - `data/standards/national-current.json` と `regional-current.json` は初期投入用です。[全国大会の出典](docs/national-standards-sources.md) / [九州・鹿児島の出典](docs/regional-standards-sources.md)
 - `npm run db:seed` は空のDBにだけ初期版を登録します。`npm run build` でDBへの書き込みは発生しません。
-- 公式資料の週次巡回はCodex／Dotが担当します。月曜07:17（日本時間）の開始予定と当日10:00の欠便判定、試験報告、例外通知は[週次監視の運用手順](docs/standards-monitor.md)を参照してください。
+- 公式資料の週次巡回はCodex／Dotが担当します。月曜09:00（日本時間）の開始予定と当日10:00の欠便判定、試験報告、例外通知は[週次監視の運用手順](docs/standards-monitor.md)を参照してください。
 
 ## 検証
 

@@ -266,6 +266,7 @@ export function AdminMonitorClient({ initialEdition, initialRevision }: { initia
       const outcome = result.status === "in_progress" ? "確認を実行中です。"
         : result.status === "queued" ? "確認を開始しました。経過は監視一覧で確認できます。"
         : result.status === "busy" ? "通知を送信中です。"
+        : result.status === "deferred" ? "未送信の通知は、日本時間09:00以降の次の配信機会を待ちます。"
         : result.status === "pending" ? "未送信の通知が残っています。時間をおいて再試行できます。"
         : result.status === "disabled" ? "通知先が設定されていません。"
         : success;
@@ -315,7 +316,7 @@ export function AdminMonitorClient({ initialEdition, initialRevision }: { initia
           <p className={`font-medium ${overview.health.status === "ok" ? "text-green-800" : "text-amber-900"}`}>
             {overview.health.status === "ok" ? `今週の巡回は完了${overview.health.completedLate ? "（締切後）" : ""}` : statusLabel(overview.health.status)}
           </p>
-          <p className="text-sm text-zinc-600">Codex／Dotの巡回予定 毎週月曜 07:17・当日 10:00 締切（日本時間）</p>
+          <p className="text-sm text-zinc-600">Codex／Dotの巡回予定 毎週月曜 09:00・当日 10:00 締切（日本時間）</p>
           <p className="text-sm text-zinc-600">本番巡回の最終実行 {formatConfirmationDate(overview.health.lastRunAt)} ／ 最終成功 {formatConfirmationDate(overview.health.lastSuccessAt)}</p>
           <p className="text-sm text-zinc-600">外部への例外通知 {overview.notificationConfigured ? "送信先を設定済み" : "送信先未設定"}</p>
         </section>
