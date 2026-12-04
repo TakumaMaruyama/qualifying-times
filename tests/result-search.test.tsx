@@ -5,7 +5,7 @@ import userEvent from "@testing-library/user-event";
 
 import { ResultSearch } from "@/components/result-client";
 import { AFFILIATION_STORAGE_KEY } from "@/lib/affiliation";
-import { SEARCH_HISTORY_STORAGE_KEY, SEARCH_LAST_INPUT_STORAGE_KEY } from "@/lib/search-history";
+import { SEARCH_LAST_INPUT_STORAGE_KEY } from "@/lib/last-search-input";
 import type { SearchMeetResult } from "@/lib/standard-presentation";
 import { STANDARD_VIEW_PREFERENCES_STORAGE_KEY } from "@/lib/standard-view-preferences";
 import { resolveWeeklyHealth } from "@/lib/weekly-schedule";
@@ -90,6 +90,63 @@ describe("result search", () => {
     expect(screen.getByText("指定競技会の記録が対象です。")).not.toBeNull();
     expect(screen.getByRole("heading", { name: "強化標準" })).not.toBeNull();
     expect(screen.getByRole("button", { name: /強化指定（長水路）.*適用開始前/ })).not.toBeNull();
+  });
+
+  it("uses the saved Inter-High card without showing either national venue", async () => {
+    const interHigh = "日本高等学校選手権（インターハイ）";
+    const middleSchool = "全国中学校水泳競技大会";
+    const interHighVenue = "インフロニア草津アクアティクスセンター";
+    const middleSchoolVenue = "ひろしんビッグウェーブ";
+    const key = `national:${interHigh}（第94回・${interHighVenue}）`;
+    window.localStorage.setItem(STANDARD_VIEW_PREFERENCES_STORAGE_KEY, JSON.stringify({
+      level: "national", meetByLevel: { national: key }, courseByMeet: { [key]: "LCM" },
+    }));
+    const fixtures = [
+      { ...meet("national", "LCM", "31.11", 11, middleSchool), meet_venue: middleSchoolVenue, meet_round: "第66回" },
+      { ...meet("national", "LCM", "32.22", 11, interHigh), meet_venue: interHighVenue, meet_round: "第94回" },
+    ];
+    vi.stubGlobal("fetch", vi.fn<FetchMock>(() => json(response({ overrides: { national: fixtures } }))));
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    expect((await screen.findByRole("button", { name: `${interHigh}（第94回）（長水路）` })).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("table", { name: `${interHigh}（第94回）・長水路・男子の参加標準記録` })).not.toBeNull();
+    expect(screen.getByText("32.22")).not.toBeNull();
+    expect(document.body.textContent).not.toContain(interHighVenue);
+    await user.click(screen.getByRole("button", { name: `${middleSchool}（第66回）（長水路）` }));
+    expect(screen.getByText("31.11")).not.toBeNull();
+    expect(document.body.textContent).not.toContain(middleSchoolVenue);
+  });
+
+  it("shows the social championship's common table and registration conditions in National", async () => {
+    const title = "日本社会人選手権水泳競技大会";
+    const registration = "日本水泳連盟の競技者登録区分「5：一般」が対象です。";
+    const eligibility = `${registration}18歳未満は親権者の同意が必要です。`;
+    const officialUrl = "https://aquatics.or.jp/tournament/57942/";
+    const social: SearchMeetResult = {
+      ...meet("national", "ANY", "25.01", 11, title),
+      meet_round: "第9回",
+      terms: { bothCourses: true, requiresEligibilityCheck: true, eligibility, sourceUrl: officialUrl, tie: "allowed" },
+      official_rows: [{ event_code: "FR_50", age_min: 0, age_max: 120, grade_min: null, grade_max: null, region: null, time: "00:25.01" }],
+    };
+    vi.stubGlobal("fetch", vi.fn<FetchMock>(() => json(response({ overrides: {
+      national: [meet("national", "SCM", "31.11"), social],
+    } }))));
+    const user = userEvent.setup();
+    render(<Harness initial="gender=M&course=SCM&targetAges=11" />);
+
+    const nationalTab = await screen.findByRole("button", { name: /全国\s*2大会/ });
+    expect(nationalTab.getAttribute("aria-pressed")).toBe("true");
+    await user.click(screen.getByRole("button", { name: `${title}（第9回）（短水路・長水路共通）` }));
+    expect(screen.getByRole("table", { name: /日本社会人選手権.*男子の参加標準記録/ })).not.toBeNull();
+    expect(screen.getByText("25.01")).not.toBeNull();
+    expect(screen.getByText(registration).closest("details")).toBeNull();
+    const conditions = screen.getByText(eligibility).closest("details");
+    expect(conditions?.open).toBe(false);
+    expect(screen.queryByRole("columnheader", { name: "11歳" })).toBeNull();
+    await user.click(screen.getByText("条件・公式資料"));
+    expect(conditions?.open).toBe(true);
+    expect(screen.getByRole("link", { name: "適用条件の公式資料" }).getAttribute("href")).toBe(officialUrl);
   });
 
   it("restores the previous JO season and course with class scopes and one card", async () => {
@@ -219,9 +276,10 @@ describe("result search", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("restores a saved course when the URL has no conditions and lets a history item re-search", async () => {
+  it("restores anonymous search conditions, clears old player history, and searches again on change", async () => {
+    const legacyHistoryKey = "search_history_v1";
     window.localStorage.setItem(SEARCH_LAST_INPUT_STORAGE_KEY, JSON.stringify({ playerName: "保存名", gender: "F", course: "SCM", season: "", targetAges: [12] }));
-    window.localStorage.setItem(SEARCH_HISTORY_STORAGE_KEY, JSON.stringify([{
+    window.localStorage.setItem(legacyHistoryKey, JSON.stringify([{
       playerName: "履歴選手", gender: "M", course: "LCM", season: "", targetAges: [13], searchedAt: "2026-09-09T00:00:00.000Z",
     }]));
     const fetchMock = vi.fn<FetchMock>(() => json(response({ gender: "F", targetAges: [12], overrides: { national: [meet("national", "SCM", "59.87", 12)] } })));
@@ -230,10 +288,17 @@ describe("result search", () => {
     render(<Harness initial="" />);
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
-    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({ gender: "F", course: "SCM", targetAges: [12] });
-    await user.click(screen.getByText("選手名・履歴"));
-    await user.click(screen.getByRole("button", { name: /履歴選手 \/ 男子 \/ 13歳/ }));
-    await waitFor(() => expect(fetchMock).toHaveBeenLastCalledWith("/api/search", expect.objectContaining({ body: expect.stringContaining('"targetAges":[13]') })));
+    const fields = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(fields).toMatchObject({ gender: "F", course: "SCM", targetAges: [12] });
+    expect(fields).not.toHaveProperty("playerName");
+    expect(window.localStorage.getItem(legacyHistoryKey)).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(SEARCH_LAST_INPUT_STORAGE_KEY) ?? "null"))
+      .toEqual({ gender: "F", course: "SCM", targetAges: [12] });
+    expect(screen.queryByText("選手名・履歴")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /選手名/ })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "13歳" }));
+    await waitFor(() => expect(JSON.parse(String(fetchMock.mock.lastCall?.[1]?.body)))
+      .toMatchObject({ gender: "F", course: "SCM", targetAges: [12, 13] }));
   });
 
   it("falls back from a removed saved meet and course to the first available LCM result, then persists the fallback", async () => {

@@ -1,0 +1,68 @@
+{
+  "asOf": "2026-12-04",
+  "meets": [
+    {
+      "name": "日本社会人選手権水泳競技大会",
+      "level": "national",
+      "season": 2026,
+      "course": "ANY",
+      "venue": "パーソルアクアパーク宮崎",
+      "meetDate": "2026-10-31",
+      "meetDateEnd": "2026-11-01",
+      "meetMetadata": {
+        "standardTerms": {
+          "eligibility": "日本水泳連盟の競技者登録区分「5：一般」が対象です。選手と所属団体は2026年度登録を完了している必要があります。2025年4月1日以降の公式・公認競技会、日本マスターズ水泳協会の公認競技会の短水路・長水路記録が対象で、途中正式時間も認められます。海外在住で国内記録がない場合の現地公式・公認記録は事前の申請と確認が必要です。女子800m自由形・男子1500m自由形は、同じ性別の400m自由形の標準を突破していても出場できます。18歳未満の参加者は親権者同意書が必要です。リレーの標準タイムはありません。団体の申込選手が女子は1名以上、男子は2名以上いる場合、その性別のフリー・メドレー各1チームを申し込めます。",
+          "sourceUrl": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/03/26-21_%E6%97%A5%E6%9C%AC%E7%A4%BE%E4%BC%9A%E4%BA%BA%E9%81%B8%E6%89%8B%E6%A8%A9%E6%B0%B4%E6%B3%B3%E7%AB%B6%E6%8A%80%E5%A4%A7%E4%BC%9A_260918.pdf",
+          "requiresEligibilityCheck": true,
+          "bothCourses": true,
+          "round": "第9回",
+          "tie": "allowed"
+        }
+      },
+      "source": {
+        "title": "第9回 日本社会人選手権水泳競技大会 大会要項（2026年9月18日訂正）",
+        "url": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/03/26-21_%E6%97%A5%E6%9C%AC%E7%A4%BE%E4%BC%9A%E4%BA%BA%E9%81%B8%E6%89%8B%E6%A8%A9%E6%B0%B4%E6%B3%B3%E7%AB%B6%E6%8A%80%E5%A4%A7%E4%BC%9A_260918.pdf",
+        "pages": [
+          1,
+          2,
+          3
+        ],
+        "sha256": "77a1d8489f6269ff23e91e0d39f4bf191538f7a17dcaaa7060d1c962b2efc349"
+      },
+      "rows": [
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "FR_50", "time": "24.47"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "FR_50", "time": "29.70"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "FR_100", "time": "55.14"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "FR_100", "time": "1:04.74"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "FR_200", "time": "2:01.13"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "FR_200", "time": "2:19.00"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "FR_400", "time": "4:18.07"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "FR_400", "time": "4:52.13"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "FR_800", "time": "10:00.41"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "FR_1500", "time": "18:00.25"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "BK_50", "time": "28.20"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "BK_50", "time": "32.98"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "BK_100", "time": "1:00.52"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "BK_100", "time": "1:10.20"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "BK_200", "time": "2:11.85"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "BK_200", "time": "2:30.85"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "BR_50", "time": "30.34"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "BR_50", "time": "37.17"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "BR_100", "time": "1:07.50"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "BR_100", "time": "1:19.35"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "BR_200", "time": "2:25.04"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "BR_200", "time": "2:49.36"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "FL_50", "time": "25.98"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "FL_50", "time": "31.54"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "FL_100", "time": "59.22"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "FL_100", "time": "1:09.29"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "FL_200", "time": "2:10.76"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "FL_200", "time": "2:31.43"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "IM_200", "time": "2:14.22"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "IM_200", "time": "2:35.17"},
+        {"gender": "M", "age_min": 0, "age_max": 120, "event_code": "IM_400", "time": "4:46.15"},
+        {"gender": "F", "age_min": 0, "age_max": 120, "event_code": "IM_400", "time": "5:27.69"}
+      ]
+    }
+  ]
+}

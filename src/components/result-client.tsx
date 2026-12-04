@@ -1,19 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { AffiliationField } from "@/components/affiliation-field";
 import { DisplayHelp } from "@/components/display-help";
 import { SearchControls } from "@/components/search-controls";
-import { SearchExtras } from "@/components/search-extras";
 import { StandardsResults, resolveAvailablePreferences, type StandardsSearchResponse } from "@/components/standards-results";
 import { formatGrade, readAffiliation, writeAffiliation } from "@/lib/affiliation";
 import { formatCourseStandardRecordLabel } from "@/lib/course-label";
+import { cleanLegacySearchStorage, readLastSearchInput, writeLastSearchInput } from "@/lib/last-search-input";
 import { JSF_QUALIFICATION_URL } from "@/lib/qualification";
 import { buildResultQuery, parseResultConditions, type ResultConditions } from "@/lib/result-conditions";
-import { readLastSearchInput, readSearchHistory, upsertSearchHistory, writeLastSearchInput, type SearchHistoryItem, type StoredSearchInput } from "@/lib/search-history";
 import { readViewPreferences, writeViewPreferences } from "@/lib/standard-view-preferences";
 
 const subscribe = () => () => {};
@@ -43,9 +42,6 @@ type SearchResponse = { key: string; attempt: number } & (
 export function ResultSearch({ query, onQueryChange }: { query: string; onQueryChange: (query: string) => void }) {
   const [savedInput] = useState(readLastSearchInput);
   const { conditions, error: conditionError } = useMemo(() => parseResultConditions(query, savedInput), [query, savedInput]);
-  const [playerName, setPlayerName] = useState(() => savedInput && buildResultQuery(savedInput) === buildResultQuery(conditions) ? savedInput.playerName : "");
-  const nameRef = useRef(playerName);
-  const [history, setHistory] = useState(readSearchHistory);
   const [preferences, setPreferences] = useState(readViewPreferences);
   const [prefecture, setPrefecture] = useState(readAffiliation);
   const [gradeSelection, setGradeSelection] = useState<{ age: number; grade: number } | null>(null);
@@ -58,6 +54,7 @@ export function ResultSearch({ query, onQueryChange }: { query: string; onQueryC
   const valid = !conditionError && conditions.targetAges.length > 0;
   const currentResponse = online && valid && response?.key === requestKey && response.attempt === attempt ? response : null;
 
+  useEffect(cleanLegacySearchStorage, []);
   useEffect(() => { writeViewPreferences(preferences); }, [preferences]);
 
   useEffect(() => {
@@ -83,11 +80,8 @@ export function ResultSearch({ query, onQueryChange }: { query: string; onQueryC
     let controller: AbortController | null = null;
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let loading = false;
-    let recorded = false;
     let cancelled = false;
-    const payload = JSON.parse(requestKey) as ResultConditions & { season: null };
-    const storedInput = (): StoredSearchInput => ({ gender: payload.gender, course: payload.course, targetAges: payload.targetAges, season: "", playerName: nameRef.current });
-    writeLastSearchInput(storedInput());
+    writeLastSearchInput(JSON.parse(requestKey) as ResultConditions);
 
     const fetchRecords = async () => {
       if (loading || !navigator.onLine) return;
@@ -112,11 +106,6 @@ export function ResultSearch({ query, onQueryChange }: { query: string; onQueryC
         if (request.signal.aborted || cancelled) return;
         setResponse({ key: requestKey, attempt, data });
         setPreferences((previous) => resolveAvailablePreferences(previous, data, prefecture));
-        if (!recorded) {
-          recorded = true;
-          writeLastSearchInput(storedInput());
-          setHistory(upsertSearchHistory(storedInput()));
-        }
       } catch {
         if (request.signal.aborted || cancelled) return;
         setResponse({ key: requestKey, attempt, error: SEARCH_ERROR });
@@ -147,22 +136,6 @@ export function ResultSearch({ query, onQueryChange }: { query: string; onQueryC
   }, [requestKey, valid, attempt, online, prefecture]);
 
   const changeConditions = (next: ResultConditions) => onQueryChange(buildResultQuery(next));
-  const changeName = (name: string) => {
-    nameRef.current = name;
-    setPlayerName(name);
-  };
-  const saveName = () => {
-    if (!valid) return;
-    const input = { ...conditions, playerName: nameRef.current, season: "" };
-    writeLastSearchInput(input);
-    if (currentResponse?.data) setHistory(upsertSearchHistory(input));
-  };
-  const selectHistory = (item: SearchHistoryItem) => {
-    changeName(item.playerName);
-    writeLastSearchInput({ ...item, season: "" });
-    setHistory(upsertSearchHistory({ ...item, season: "" }));
-    changeConditions({ gender: item.gender, course: item.course, targetAges: item.targetAges });
-  };
 
   return (
     <div className="min-w-0 space-y-5">
@@ -204,7 +177,6 @@ export function ResultSearch({ query, onQueryChange }: { query: string; onQueryC
         <button type="button" onClick={() => setAttempt((value) => value + 1)} className="min-h-11 rounded border border-red-300 bg-white px-4 py-2 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700">再試行する</button>
       </div> : null}
       {currentResponse?.data ? <StandardsResults key={requestKey} data={currentResponse.data} prefecture={prefecture} preferences={preferences} onPreferencesChange={setPreferences} /> : null}
-      <SearchExtras playerName={playerName} onPlayerNameChange={changeName} onPlayerNameCommit={saveName} history={history} onHistorySelect={selectHistory} />
       <DisplayHelp />
       <footer className="text-right"><Link href="/admin/import" className="inline-flex min-h-11 items-center text-xs text-zinc-500 underline underline-offset-4">管理者ログイン</Link></footer>
     </div>
