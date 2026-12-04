@@ -55,7 +55,7 @@ Dotのクラウド定期タスクは、月曜09:00 JSTに登録資料の巡回�
 Replit WebはNode.js 22とPython 3.13で実行する。審査用PDFのスクリプトと、固定版 `pypdf` をWebの実行環境に含める。Build command は次のように設定する。 [Replitのデプロイ方式](https://docs.replit.com/features/publishing/deployment-types)
 
 ```sh
-npm ci --include=dev && python3 -m pip install --target .monitor-python -r scripts/monitor-requirements.txt &&
+npm ci --include=dev && pip3 install --target .monitor-python -r scripts/monitor-requirements.txt &&
   PYTHONPATH="$PWD/.monitor-python" python3 -c 'import pypdf; print(pypdf.__version__)' &&
   npm run build
 ```
