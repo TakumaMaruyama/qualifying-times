@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildResultQuery, parseResultConditions } from "@/lib/result-conditions";
 
 describe("result conditions", () => {
-  const saved = { playerName: "山田", gender: "F" as const, course: "LCM" as const, season: "2025", targetAges: [11, 13] };
+  const saved = { gender: "F" as const, course: "LCM" as const, targetAges: [11, 13] };
 
   it("restores a complete saved input only when the URL has no explicit condition", () => {
     expect(parseResultConditions("", saved)).toEqual({

@@ -166,8 +166,8 @@ export function savedSeriesSelection(key: string | undefined): { groupKey: strin
   return null;
 }
 
-function meetIdentityLabel(meet: SearchMeetResult) {
-  const details = [meet.meet_round, meet.meet_venue].filter(Boolean).join("・");
+function meetLabel(meet: SearchMeetResult, includeVenue = false) {
+  const details = [meet.meet_round, includeVenue ? meet.meet_venue : null].filter(Boolean).join("・");
   return details ? `${meet.meet_name}（${details}）` : meet.meet_name;
 }
 
@@ -208,7 +208,7 @@ function preferSeriesEdition(candidate: SearchMeetResult, current: SearchMeetRes
   return (candidate.version ?? 0) > (current.version ?? 0);
 }
 
-function buildSeriesGroup(series: NationalSeries, entries: SeriesMeet[], separateEvent?: string): MeetGroup {
+function buildSeriesGroup(series: NationalSeries, entries: SeriesMeet[], separateEvent?: { key: string; label: string }): MeetGroup {
   const variants = series.variants.flatMap((variant) => {
     const current = entries.filter(({ entry }) => entry.variant === variant);
     if (!current.length) return [];
@@ -228,8 +228,8 @@ function buildSeriesGroup(series: NationalSeries, entries: SeriesMeet[], separat
     return [{ ...variant, categories, editions, courses }];
   });
   return {
-    key: `national:series:${series.key}${separateEvent ? `:${separateEvent}` : ""}`,
-    name: separateEvent ? `${series.name}（${separateEvent}）` : series.name,
+    key: `national:series:${series.key}${separateEvent ? `:${separateEvent.key}` : ""}`,
+    name: separateEvent?.label ? `${series.name}（${separateEvent.label}）` : series.name,
     kind: series.kind, courses: variants[0].courses, variants,
   };
 }
@@ -272,7 +272,11 @@ function buildSeriesGroups(series: NationalSeries, members: SeriesMeet[]): MeetG
     const [main, ...others] = splitSeriesEvents(latest).entries();
     if (main) primary.push(...main[1]);
     for (const [identity, entries] of others) {
-      separate.push(buildSeriesGroup(series, entries, [variant.label, identity].filter(Boolean).join("・")));
+      const round = entries.find(({ meet }) => meet.meet_round)?.meet.meet_round;
+      separate.push(buildSeriesGroup(series, entries, {
+        key: [variant.label, identity].filter(Boolean).join("・"),
+        label: [variant.label, round].filter(Boolean).join("・"),
+      }));
     }
   }
   return [buildSeriesGroup(series, primary), ...separate];
@@ -293,17 +297,18 @@ export function groupMeets(level: StandardLevel, meets: SearchMeetResult[]): Mee
       }
       continue;
     }
-    const name = meetIdentityLabel(meet);
-    const identity = meet.edition_id ?? name;
+    const identityLabel = meetLabel(meet, true);
+    const identity = meet.edition_id ?? identityLabel;
+    const key = `${level}:${identityLabel}`;
     const group = grouped.get(identity);
 
     if (!group || !("courses" in group)) {
-      grouped.set(identity, { key: `${level}:${name}`, name, courses: [meet] });
+      grouped.set(identity, { key, name: meetLabel(meet), courses: [meet] });
       continue;
     }
     if (meet.meet_round && !group.courses.some((course) => course.meet_round)) {
-      group.name = name;
-      group.key = `${level}:${name}`;
+      group.name = meetLabel(meet);
+      group.key = key;
     }
 
     const existingIndex = group.courses.findIndex(
@@ -321,11 +326,11 @@ export function groupMeets(level: StandardLevel, meets: SearchMeetResult[]): Mee
 
   const counts = new Map<string, number>();
   for (const group of grouped.values()) {
-    if ("courses" in group) counts.set(group.name, (counts.get(group.name) ?? 0) + 1);
+    if ("courses" in group) counts.set(group.key, (counts.get(group.key) ?? 0) + 1);
   }
   return [...grouped.entries()].flatMap(([identity, group]) => {
     if (!("courses" in group)) return buildSeriesGroups(group, seriesEntries.get(group) ?? []);
-    const repeated = (counts.get(group.name) ?? 0) > 1;
+    const repeated = (counts.get(group.key) ?? 0) > 1;
     return [{
       key: repeated ? `${group.key}:${identity}` : group.key,
       name: repeated && level !== "national" ? `${group.name}（${group.courses[0].meet_season}年度版）` : group.name,

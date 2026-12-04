@@ -22,6 +22,7 @@ export type StandardsSearchResponse = {
 };
 
 const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600";
+const SOCIAL_CHAMPIONSHIP_2026_ELIGIBILITY = "日本水泳連盟の競技者登録区分「5：一般」が対象です。";
 
 function weeklyWarning(health: WeeklyMonitorHealth) {
   switch (health.status) {
@@ -183,6 +184,9 @@ export function StandardsResults({ data, prefecture, preferences, onPreferencesC
         const heading = national ? `${group.name}（${courseLabel}）` : group.name;
         const standardLabel = kind === "selection" ? "派遣標準記録" : kind === "development" ? "強化標準記録" : "参加標準記録";
         const period = activeMeets.find((meet) => meet.terms?.eligibilityPeriod)?.terms?.eligibilityPeriod;
+        const showSocialEligibility = national && selected.meet_name === "日本社会人選手権水泳競技大会"
+          && selected.meet_season === 2026 && selected.status !== "held" && selected.terms?.requiresEligibilityCheck
+          && selected.terms.eligibility?.startsWith(SOCIAL_CHAMPIONSHIP_2026_ELIGIBILITY);
         const partialOrFullHold = activeMeets.some((meet) => meet.status === "held" || (meet.official_rows ?? meet.items).some((row) => row.status === "held"));
         const hasTimes = activeMeets.some((meet) => (meet.official_rows ?? meet.items).length);
         const round = activeMeets.find((meet) => meet.meet_round)?.meet_round;
@@ -225,6 +229,7 @@ export function StandardsResults({ data, prefecture, preferences, onPreferencesC
                       })}>{standardCourseLabel(course)}</ChoiceButton>)}
                   </div> : null}
                 </div>
+                {showSocialEligibility ? <p className="px-3 pb-2.5 text-xs text-zinc-700 sm:px-4">{SOCIAL_CHAMPIONSHIP_2026_ELIGIBILITY}</p> : null}
                 <StandardsTable name={group.name} caption={`${group.name}・${variant?.label ? `${variant.label}・` : ""}${courseLabel}・${data.gender === "M" ? "男子" : "女子"}の${standardLabel}`}
                   parts={parts} compareCategories={Boolean(variant && !variant.label && parts.length > 1)} splitJoEvents={Boolean(variant?.label)} />
                 {!hasTimes && !partialOrFullHold ? <p className="px-4 py-2 text-sm text-zinc-600">該当する標準記録はありません。</p> : null}

@@ -54,14 +54,15 @@ describe("groupMeets", () => {
     expect(groupMeets("kyushu", results)[0].key).toBe("kyushu:選手権");
   });
 
-  it("groups water courses by edition and keeps editions at the same venue separate", () => {
+  it("groups courses by edition and keeps venue names only in the saved identities", () => {
     const results = [
       { ...meet("first-scm", "選手権", 2026, "SCM"), edition_id: "first", meet_round: "第1回", meet_venue: "市民プール" },
       { ...meet("second-scm", "選手権", 2026, "SCM"), edition_id: "second", meet_round: "第2回", meet_venue: "市民プール" },
       { ...meet("first-lcm", "選手権", 2026, "LCM"), edition_id: "first", meet_round: "第1回", meet_venue: "市民プール" },
     ];
     const groups = groupMeets("national", results);
-    expect(groups.map(({ name }) => name)).toEqual(["選手権（第1回・市民プール）", "選手権（第2回・市民プール）"]);
+    expect(groups.map(({ name }) => name)).toEqual(["選手権（第1回）", "選手権（第2回）"]);
+    expect(groups.map(({ key }) => key)).toEqual(["national:選手権（第1回・市民プール）", "national:選手権（第2回・市民プール）"]);
     expect(groups[0].courses.map(({ meet_id }) => meet_id)).toEqual(["first-lcm", "first-scm"]);
     expect(groups[1].courses.map(({ meet_id }) => meet_id)).toEqual(["second-scm"]);
   });
@@ -96,10 +97,12 @@ describe("groupMeets", () => {
     const results = [
       meet("legacy", "日本選手権", 2027, "LCM"),
       { ...meet("first", "日本選手権", 2027, "LCM"), meet_round: "第103回", meet_venue: "東京" },
-      { ...meet("second", "日本選手権", 2027, "LCM"), meet_round: "第104回", meet_venue: "東京", status: "held" as const },
+      { ...meet("second", "日本選手権", 2027, "LCM"), meet_round: "第104回", meet_venue: "大阪", status: "held" as const },
     ];
     const cards = groupMeets("national", results);
     expect(cards).toHaveLength(2);
+    expect(cards.map(({ name }) => name)).toEqual(["日本選手権", "日本選手権（第104回）"]);
+    expect(cards[1].key).toBe("national:series:japan-championship:第104回・大阪");
     expect(cards.flatMap(({ courses }) => courses.map(({ meet_id }) => meet_id))).toEqual(["first", "second"]);
     expect(cards[1].courses[0].status).toBe("held");
   });

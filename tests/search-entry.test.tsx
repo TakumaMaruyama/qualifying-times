@@ -6,10 +6,9 @@ import { HomeSearchMode } from "@/components/home-search-mode";
 import { SearchForm } from "@/components/search-form";
 import { AFFILIATION_STORAGE_KEY } from "@/lib/affiliation";
 import { COMPARE_AGE_OPTIONS, formatCompareAgeLabel } from "@/lib/compare-age";
-import {
-  SEARCH_HISTORY_STORAGE_KEY,
-  SEARCH_LAST_INPUT_STORAGE_KEY,
-} from "@/lib/search-history";
+import { SEARCH_LAST_INPUT_STORAGE_KEY } from "@/lib/last-search-input";
+
+const LEGACY_HISTORY_KEY = "search_history_v1";
 
 const router = { push: vi.fn(), replace: vi.fn() };
 
@@ -60,11 +59,11 @@ describe("search entry", () => {
     expect(router.push).toHaveBeenCalledWith("/result?gender=M&targetAges=9%2C10%2C11%2C12%2C13%2C14%2C15%2C16%2C17");
   });
 
-  it("keeps extras and display help closed, then searches with valid conditions", async () => {
+  it("offers only current search controls and saves conditions without a name or history", async () => {
     const user = userEvent.setup();
     render(<SearchForm />);
 
-    expect(screen.getByText("選手名・履歴").closest("details")?.hasAttribute("open")).toBe(false);
+    expect(screen.queryByText("選手名・履歴")).toBeNull();
     expect(screen.getByText("表示について").closest("details")?.hasAttribute("open")).toBe(false);
 
     await user.click(screen.getByRole("button", { name: "女子" }));
@@ -72,10 +71,14 @@ describe("search entry", () => {
     await user.click(screen.getByRole("button", { name: "検索する" }));
 
     expect(router.push).toHaveBeenCalledWith("/result?gender=F&targetAges=9%2C10%2C11%2C12%2C14%2C15%2C16%2C17");
+    expect(JSON.parse(window.localStorage.getItem(SEARCH_LAST_INPUT_STORAGE_KEY) ?? "{}")).toEqual({
+      gender: "F", course: "ANY", targetAges: [9, 10, 11, 12, 14, 15, 16, 17],
+    });
+    expect(window.localStorage.getItem(LEGACY_HISTORY_KEY)).toBeNull();
   });
 
-  it("uses a saved history course when restoring a history search", async () => {
-    window.localStorage.setItem(SEARCH_HISTORY_STORAGE_KEY, JSON.stringify([{
+  it("deletes legacy named history without using it when no current search was saved", async () => {
+    window.localStorage.setItem(LEGACY_HISTORY_KEY, JSON.stringify([{
       playerName: "佐藤",
       gender: "F",
       course: "LCM",
@@ -83,45 +86,53 @@ describe("search entry", () => {
       targetAges: [12],
       searchedAt: "2026-09-09T01:00:00.000Z",
     }]));
-    const user = userEvent.setup();
-    render(<SearchForm />);
+    render(<HomeSearchMode />);
 
-    await user.click(screen.getByText("選手名・履歴"));
-    const history = await screen.findByRole("button", { name: /佐藤 \/ 女子 \/ 12歳/ });
-    await user.click(history);
-
-    expect(router.push).toHaveBeenCalledWith("/result?gender=F&targetAges=12&course=LCM");
+    await waitFor(() => expect(window.localStorage.getItem(LEGACY_HISTORY_KEY)).toBeNull());
+    expect(screen.getByRole("button", { name: "検索する" })).not.toBeNull();
+    expect(screen.queryByText(/佐藤|選手名・履歴/)).toBeNull();
+    expect(router.replace).not.toHaveBeenCalled();
   });
 
-  it("redirects an eligible saved search and preserves its course", async () => {
+  it("keeps a legacy saved search's filters and removes its athlete name", async () => {
     window.localStorage.setItem(SEARCH_LAST_INPUT_STORAGE_KEY, JSON.stringify({
-      playerName: "",
+      playerName: "旧選手名",
       gender: "M",
       course: "SCM",
-      season: "",
-      targetAges: [11, 12],
+      season: "2025",
+      compareAges: [12, 11, 12],
     }));
     render(<HomeSearchMode />);
 
     await waitFor(() => {
       expect(router.replace).toHaveBeenCalledWith("/result?gender=M&targetAges=11%2C12&course=SCM");
     });
+    expect(JSON.parse(window.localStorage.getItem(SEARCH_LAST_INPUT_STORAGE_KEY) ?? "{}")).toEqual({
+      gender: "M", course: "SCM", targetAges: [11, 12],
+    });
   });
 
-  it("prefers explicit URL conditions over saved conditions", async () => {
+  it("prefers explicit URL conditions and forwards only supported search filters", async () => {
     window.localStorage.setItem(SEARCH_LAST_INPUT_STORAGE_KEY, JSON.stringify({
-      playerName: "",
       gender: "M",
       course: "LCM",
-      season: "",
       targetAges: [11],
     }));
-    window.history.replaceState({}, "", "/?gender=F&course=SCM&targetAges=12");
+    window.history.replaceState({}, "", "/?gender=F&course=SCM&targetAges=12&playerName=old-name");
     render(<HomeSearchMode />);
 
     await waitFor(() => {
       expect(router.replace).toHaveBeenCalledWith("/result?gender=F&course=SCM&targetAges=12");
     });
+  });
+
+  it("removes an unreadable legacy entry without changing the saved affiliation", async () => {
+    window.localStorage.setItem(SEARCH_LAST_INPUT_STORAGE_KEY, '{"playerName":"old-name","targetAges":');
+    window.localStorage.setItem(AFFILIATION_STORAGE_KEY, "46");
+    render(<HomeSearchMode />);
+
+    await waitFor(() => expect(window.localStorage.getItem(SEARCH_LAST_INPUT_STORAGE_KEY)).toBeNull());
+    await waitFor(() => expect((screen.getByLabelText("所属都道府県") as HTMLSelectElement).value).toBe("46"));
   });
 
   it("remains searchable when local storage is unavailable", async () => {

@@ -1,10 +1,8 @@
 import { COURSES, type Course, type Gender } from "@/lib/domain";
 import { COMPARE_AGE_OPTIONS, normalizeCompareAges } from "@/lib/compare-age";
-import type { StoredSearchInput } from "@/lib/search-history";
-
 export type ResultConditions = { gender: Gender; course: Course; targetAges: number[] };
 
-export function parseResultConditions(query: string, saved: StoredSearchInput | null = null): {
+export function parseResultConditions(query: string, saved: ResultConditions | null = null): {
   conditions: ResultConditions;
   error: string | null;
 } {
