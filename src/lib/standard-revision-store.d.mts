@@ -88,6 +88,10 @@ export type RevisionMember = {
 };
 
 export type StandardEditionTerms = {
+  kind?: "open" | "selection" | "development";
+  requiresEligibilityCheck?: true;
+  bothCourses?: true;
+  eligibilityPeriod?: { start: string; end: string };
   round?: string;
   tie?: "allowed" | "not_allowed" | "unknown";
   eligibility?: string;

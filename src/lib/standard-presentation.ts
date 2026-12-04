@@ -29,6 +29,10 @@ export type SearchEvidence = {
 };
 
 export type PublicStandardTerms = {
+  kind?: "open" | "selection" | "development";
+  requiresEligibilityCheck?: true;
+  bothCourses?: true;
+  eligibilityPeriod?: { start: string; end: string };
   round?: string;
   tie?: "allowed" | "not_allowed" | "unknown";
   eligibility?: string;
@@ -66,6 +70,14 @@ export type MeetGroup = {
   courses: SearchMeetResult[];
 };
 
+export const NATIONAL_STANDARD_GROUP_LABELS = {
+  competition: "全国大会", open: "全国オープン", selection: "派遣標準", development: "強化標準",
+} as const;
+
+export function nationalStandardGroupKind(group: MeetGroup): keyof typeof NATIONAL_STANDARD_GROUP_LABELS {
+  return group.courses.find((course) => course.terms?.kind)?.terms?.kind ?? "competition";
+}
+
 function meetIdentityLabel(meet: SearchMeetResult) {
   const details = [meet.meet_round, meet.meet_venue].filter(Boolean).join("・");
   return details ? `${meet.meet_name}（${details}）` : meet.meet_name;
@@ -76,6 +88,22 @@ const COURSE_ORDER: Record<Course, number> = {
   SCM: 1,
   ANY: 2,
 };
+
+export function standardCourseLabel(meet: SearchMeetResult): string {
+  if (meet.meet_course === "SCM") return "短水路";
+  if (meet.meet_course === "LCM") return "長水路";
+  return meet.terms?.bothCourses ? "短水路・長水路共通" : "水路区分なし";
+}
+
+const japanDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Tokyo" });
+
+export function selectionPeriodStatus(period: PublicStandardTerms["eligibilityPeriod"], date = new Date()): string {
+  const today = japanDay.format(date);
+  if (!period) return "適用期間を要確認";
+  if (today < period.start) return "適用開始前";
+  if (today > period.end) return "適用期間終了";
+  return "適用期間中";
+}
 
 function isNewerMeet(candidate: SearchMeetResult, current: SearchMeetResult): boolean {
   return candidate.meet_season > current.meet_season;
@@ -117,7 +145,7 @@ export function groupMeets(level: StandardLevel, meets: SearchMeetResult[]): Mee
     const repeated = (counts.get(group.name) ?? 0) > 1;
     return {
       key: repeated ? `${group.key}:${identity}` : group.key,
-      name: repeated ? `${group.name}（${group.courses[0].meet_season}年度版）` : group.name,
+      name: repeated && level !== "national" ? `${group.name}（${group.courses[0].meet_season}年度版）` : group.name,
       courses: [...group.courses].sort(
         (left, right) => COURSE_ORDER[left.meet_course] - COURSE_ORDER[right.meet_course],
       ),

@@ -99,12 +99,12 @@ async function analyze({ client, checkId, source, fetcher, force, assets, revisi
   const meta = { fingerprint, watchFingerprint, successfulFetch: true };
   if (expectedFingerprint && expectedFingerprint !== watchFingerprint) return resultFor("review", "weekly_mismatch", meta);
   if (!supportedMedia(observed.main.mediaType)) return resultFor("review", "unsupported_format", meta);
-  if (!source.profile) {
+  if (!source.profile || source.notificationOnly) {
     const previous = (await client.query(`SELECT id,semantic_fingerprint FROM standard_monitor_checks
       WHERE source_id=$1 AND successful_fetch AND semantic_fingerprint IS NOT NULL AND finished_at IS NOT NULL
       ORDER BY finished_at DESC LIMIT 1`, [source.id])).rows[0];
     const watched = { ...meta, semanticFingerprint: observed.watchFingerprint, alertFingerprint: observed.watchFingerprint };
-    const candidate = source.edition ? await revisions.findStandardEdition(source.edition) : null;
+    const candidate = source.edition && !source.notificationOnly ? await revisions.findStandardEdition(source.edition) : null;
     const registered = (source.editionEvidenceUrls ?? []).map(canonicalUrl);
     const current = candidate?.activeRevisionId && registered.length
       ? await revisions.getStandardRevision(candidate.id, candidate.activeRevisionId) : null;
@@ -123,7 +123,7 @@ async function analyze({ client, checkId, source, fetcher, force, assets, revisi
       await holdForReview(revisions, edition, "notice");
       return resultFor("review", "notice", watched);
     }
-    if (source.mode === "shadow") return resultFor("review", "unsupported_format", watched);
+    if (source.mode === "shadow" && !source.notificationOnly) return resultFor("review", "unsupported_format", watched);
     if (previous?.semantic_fingerprint === observed.watchFingerprint) return { status: "unchanged", ...watched };
     if (observed.alert) return resultFor("review", observed.alert, watched);
     return previous ? resultFor("changed", "changed", watched) : { status: "baseline", ...watched };

@@ -6,7 +6,7 @@ const levels = z.enum(["national", "kyushu", "kagoshima"]);
 const districts = z.enum(["hokkaido", "tohoku", "kanto", "hokuriku", "shinetsu", "tokai", "kinki", "chugoku", "shikoku", "kyushu"]);
 const region = /^(?:(?:0[1-9]|[1-3][0-9]|4[0-7])(?:-in|-out)?|kagoshima-in|kagoshima-out|district:(?:hokkaido|tohoku|kanto|hokuriku|shinetsu|tokai|kinki|chugoku|shikoku|kyushu)(?:-out)?)$/;
 const age = z.number().int().min(0).max(120);
-const grade = z.number().int().min(1).max(12);
+const grade = z.number().int().min(1).max(13);
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const uuid = z.uuid();
 const shortText = z.string().trim().min(1).max(1000);
@@ -22,6 +22,11 @@ const rowSchema = scopeSchema.extend({
   timeMs: z.number().int().positive().max(2147483647),
 });
 const termsSchema = z.object({
+  kind: z.enum(["open", "selection", "development"]).optional(),
+  requiresEligibilityCheck: z.literal(true).optional(),
+  bothCourses: z.literal(true).optional(),
+  eligibilityPeriod: z.object({ start: z.iso.date(), end: z.iso.date() }).strict()
+    .refine(({ start, end }) => start <= end, "適用終了日は開始日以降の日付を指定してください。").optional(),
   round: shortText.optional(),
   tie: z.enum(["allowed", "not_allowed", "unknown"]).optional(),
   eligibility: z.string().trim().min(1).max(10000).optional(),
