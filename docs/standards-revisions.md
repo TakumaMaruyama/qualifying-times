@@ -10,7 +10,28 @@
 
 同タイムの可否、参加資格、派遣選考条件、参照資格級の年度、開催回を保存する場合は、公式資料の該当箇所を確認し、metadata の `standardTerms` に `tie`（`allowed`、`not_allowed`、`unknown`）、`eligibility`、`selection`、`qualificationYear`、`round`、`sourceUrl` を記入します。記録値は正の整数ミリ秒で保存し、新規・変更値は10ms単位です。元のDBにある値は移行時にそのまま保存します。
 
+全国オープン・派遣・強化は `standardTerms.kind` で `open`、`selection`、`development` を指定できます。公式の適用期間は `eligibilityPeriod` の `start` と `end` に日付を入れます。両水路が対象と確認した共通表には `bothCourses: true` を指定します。在学・選手登録など画面の入力だけで判定できない条件がある場合は、`eligibility` に要件を記載し、`requiresEligibilityCheck: true` を指定します。学年範囲の `13` は高校卒業相当以上で、大学の在学・登録を意味しません。
+
 標準記録や条件を手動で変えるときは、その候補に今回の公式資料URLまたは原本を添えて公開確認します。監視が原本を取得した日時、手動で資料を登録した日時、管理者が目視確認して公開した日時をそれぞれ記録します。移行時は、保管済みの公式カタログと大会・URL・全行の数値が一致した資料に限り、既存の照合日を日付の精度で引き継ぎます。
+
+## 照合済み大会の一括追加
+
+1. 最新のカタログと公式原本を照合します。各カタログの `source.sha256` と同じSHA-256を持つ原本を、`--original-dir` で指定する場所に保管します。名前が `<SHA-256>.pdf` などの原本を優先し、`source.originalPath` でも参照できます。2026年12月追加分はGit管理外の `.local/standards-source-archive/` を使います。
+2. 公開前の使い捨てDBで下記の検証を実行します。データは版管理サービスの候補作成・公開処理を通し、原本のハッシュが一致した場合だけSQLを生成します。`--reference-only` を付けるとDBには公式URL・ページ・原本SHA-256を保存し、原本バイトは指定フォルダで保管します。原本バイトもDBへ保存する場合は、両コマンドからこのオプションを外します。
+
+   ```sh
+   node scripts/test-standards-expansion.mjs
+   node scripts/prepare-standards-expansion.mjs --apply --reference-only --original-dir .local/standards-source-archive data/expansion/national.json data/expansion/regional.json data/expansion/regional-archive.json > /tmp/standards-expansion-apply.sql
+   node scripts/prepare-standards-expansion.mjs --verify --reference-only --original-dir .local/standards-source-archive data/expansion/national.json data/expansion/regional.json data/expansion/regional-archive.json > /tmp/standards-expansion-verify.sql
+   ```
+
+3. 公開するアプリに表示・条件の変更を適用後、本番DBで `verify.sql` を実行します。全件が `ready` または `verified` の場合に `apply.sql` のDO文を全文まとめて適用します。同年度・地区・名称に別の版が存在すると全件の追加が取り消されます。同じ版の再適用は操作履歴を照合して省略します。
+4. 同じ `verify.sql` を再実行し、全件の `verified` を確認します。検証には全タイム・適用範囲・水路・資格条件・出典が含まれます。`collision` は既存の版、`current_changed` は公開後に保留や訂正を受けた版、`different` は検証値との差分です。
+5. 新規公開後に誤りが判明した場合は、管理画面から該当版を取下げます。原本・版・操作履歴を保持し、他大会を操作せずにタイムを非表示にできます。
+
+### 西日本年齢別の個別訂正
+
+2026年度の公開版を `{ edition, revision }` として本番から読み取り、照合済みの `regional-correction-western.json` と原本を `scripts/prepare-western-age-correction.mjs` に渡します。 `--apply` と `--verify` の後に、現行版のJSON、訂正カタログ、原本ディレクトリを指定します。この訂正は現在の版番号・公開版・保留に完全一致する場合だけ公開し、旧版と操作履歴を保持します。適用後は `preserved_rows`、`published_rows` がともに204、`original_preserved`、`hold_preserved`、`correction_audited`、`published_verified` がすべて `true` と確認します。訂正前に戻す場合は、管理画面で旧版への差し戻しを実行します。
 
 ## 既存DBの移行
 

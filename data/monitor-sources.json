@@ -23,7 +23,13 @@
     "title": "北海道選手権",
     "url": "https://hokkaido-swim.com/公式公認競技会日程/",
     "mode": "watch",
-    "match": "北海道選手権"
+    "match": "北海道選手権",
+    "documents": [
+      {
+        "title": "第81回北海道選手権・国スポ予選 大会要項",
+        "url": "https://hokkaido-swim.com/wp-content/uploads/2026/04/2026-北海道選手権・国スポ予選.pdf"
+      }
+    ]
   },
   {
     "group": "regional",
@@ -165,7 +171,13 @@
     "id": "tokai-short-course",
     "title": "JSCA東海短水路",
     "url": "https://sc-tokai.net/wp-content/uploads/2026/09/373b2e37e895e4eb8a13b45267c3744e.pdf",
-    "mode": "watch"
+    "mode": "watch",
+    "documents": [
+      {
+        "title": "JSCA東海短水路が指定する2026年度水泳資格表",
+        "url": "https://nagasaki-swim.jp/wp-content/uploads/2025/04/2026shikakukyu.pdf"
+      }
+    ]
   },
   {
     "group": "regional",
@@ -211,7 +223,13 @@
     "title": "中国春季",
     "url": "https://swim34.org/?page_id=4574",
     "mode": "watch",
-    "match": "春季"
+    "match": "春季",
+    "documents": [
+      {
+        "title": "中国春季が指定する2025年度水泳資格表・4月26日改訂版",
+        "url": "https://nagasaki-swim.jp/wp-content/uploads/2025/05/2025_資格級改訂版.pdf"
+      }
+    ]
   },
   {
     "group": "regional",

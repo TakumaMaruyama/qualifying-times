@@ -40,7 +40,10 @@ export const monitorSources = [
     match: "ジュニア室内",
     documents: [{ title: "第33回北海道ジュニア室内 要項・参加標準", url: "https://hokkaido-swim.com/wp-content/uploads/2026/03/3.19-2026年度北海道ジュニア室内要項0319.pdf", pages: [1, 3] }],
   }),
-  watch("regional", "hokkaido-championship", "北海道選手権", "https://hokkaido-swim.com/公式公認競技会日程/", { match: "北海道選手権" }),
+  watch("regional", "hokkaido-championship", "北海道選手権", "https://hokkaido-swim.com/公式公認競技会日程/", {
+    match: "北海道選手権",
+    documents: [{ title: "第81回北海道選手権・国スポ予選 大会要項", url: "https://hokkaido-swim.com/wp-content/uploads/2026/04/2026-北海道選手権・国スポ予選.pdf" }],
+  }),
   watch("regional", "hokkaido-new-year", "第53回 JSCA新年フェスティバル北海道", "https://sc-hokkaido.jp/free/kyougi", {
     match: "新年", scope: { season: 2026, round: 53, meetingDate: "2027-01-10" },
     documents: [
@@ -64,7 +67,9 @@ export const monitorSources = [
     scope: { season: 2026, round: 40, conditions: "静岡県選手登録・県外選手登録、学年区分", meetingDate: "2026-06-27〜28" },
   }),
   watch("regional", "chubu-junior", "中部日本ジュニア", "https://iswim.jp/wp-content/uploads/2026/03/中部ジュニア.pdf"),
-  watch("regional", "tokai-short-course", "JSCA東海短水路", "https://sc-tokai.net/wp-content/uploads/2026/09/373b2e37e895e4eb8a13b45267c3744e.pdf"),
+  watch("regional", "tokai-short-course", "JSCA東海短水路", "https://sc-tokai.net/wp-content/uploads/2026/09/373b2e37e895e4eb8a13b45267c3744e.pdf", {
+    documents: [{ title: "JSCA東海短水路が指定する2026年度水泳資格表", url: "https://nagasaki-swim.jp/wp-content/uploads/2025/04/2026shikakukyu.pdf" }],
+  }),
   watch("regional", "kinki-sc", "近畿SC選手権", "https://sc-kinki.net/bp-2026-3-13/", {
     documents: [{ title: "第42回JSCA近畿SC選手権地区対抗 開催要項", url: "https://sc-kinki.net/wp-content/uploads/2026/03/第42回JSCA近畿SC選手権地区対抗水泳競技大会開催要項0305-1.pdf", pages: [1, 2] }],
   }),
@@ -72,7 +77,10 @@ export const monitorSources = [
   watch("regional", "wakayama-open", "わかやまオープン", "https://www.wakayama-swim.or.jp/schedule/2026/3026619/3026619.pdf", {
     match: "わかやまオープン", notices: [notice("和歌山県水泳連盟 2026年度競技会日程", "https://www.wakayama-swim.or.jp/schedule/2026/index.html")],
   }),
-  watch("regional", "chugoku-spring", "中国春季", "https://swim34.org/?page_id=4574", { match: "春季" }),
+  watch("regional", "chugoku-spring", "中国春季", "https://swim34.org/?page_id=4574", {
+    match: "春季",
+    documents: [{ title: "中国春季が指定する2025年度水泳資格表・4月26日改訂版", url: "https://nagasaki-swim.jp/wp-content/uploads/2025/05/2025_資格級改訂版.pdf" }],
+  }),
   watch("regional", "chugoku-students", "中国小中高選手権", "https://swim34.org/?page_id=4574", { match: "小中高" }),
   watch("regional", "kirara-cup", "きららカップ", "http://ymgswim.or.jp/Swimming/2026/3526798/3526798-20261029.pdf", { manualOnly: true }),
   watch("regional", "shikoku-sc", "四国SC対抗", "https://sc-shikoku.net/kochi/wp-content/uploads/2026/02/52_ScTaiko_yoko.pdf", {
