@@ -8,7 +8,10 @@ import { createExpansionDatabase, expansionApplySql, expansionVerifySql, prepare
 
 const archive = process.argv[2] ?? ".local/standards-source-archive";
 const catalogPath = fileURLToPath(new URL("../data/expansion/national-social-2026.json", import.meta.url));
-const [{ parts, identity } = {}] = readExpansionCatalogs([catalogPath], { originalDirectory: archive, referenceOnly: true });
+const groups = readExpansionCatalogs([catalogPath], { originalDirectory: archive, referenceOnly: true });
+assert.equal(groups.length, 1);
+const [group] = groups;
+const { parts, identity } = group;
 assert.equal(parts.length, 1);
 const [{ member, rows, evidence }] = parts;
 const terms = member.metadata.standardTerms;
@@ -60,7 +63,6 @@ assert.equal(new Set(htmlTimes).size, 32);
 assert.deepEqual(htmlTimes, rows.map(({ gender, eventCode, timeMs }) => `${gender}/${eventCode}/${timeMs}`).sort());
 assert.ok(htmlTimes.includes("M/IM_400/286150"));
 
-const [group] = readExpansionCatalogs([catalogPath], { originalDirectory: archive, referenceOnly: true });
 const snapshot = await prepareExpansionSnapshot([group]);
 const db = await createExpansionDatabase();
 try {
