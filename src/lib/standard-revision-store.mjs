@@ -1,26 +1,20 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { officialClassSchema, officialScopeSchema, validScope } from "./official-class-schema.mjs";
 
 const courses = z.enum(["SCM", "LCM", "ANY"]);
 const levels = z.enum(["national", "kyushu", "kagoshima"]);
 const districts = z.enum(["hokkaido", "tohoku", "kanto", "hokuriku", "shinetsu", "tokai", "kinki", "chugoku", "shikoku", "kyushu"]);
-const region = /^(?:(?:0[1-9]|[1-3][0-9]|4[0-7])(?:-in|-out)?|kagoshima-in|kagoshima-out|district:(?:hokkaido|tohoku|kanto|hokuriku|shinetsu|tokai|kinki|chugoku|shikoku|kyushu)(?:-out)?)$/;
-const age = z.number().int().min(0).max(120);
-const grade = z.number().int().min(1).max(13);
 const sha256 = z.string().regex(/^[0-9a-f]{64}$/);
 const uuid = z.uuid();
 const shortText = z.string().trim().min(1).max(1000);
 const actorAndReason = z.object({ actor: shortText, reason: shortText });
-const scopeSchema = z.object({
-  course: courses, region: z.string().regex(region).nullish(),
-  gender: z.enum(["M", "F"]), ageMin: age, ageMax: age,
-  gradeMin: grade.nullish(), gradeMax: grade.nullish(),
-  eventCode: z.string().regex(/^((FR|BK|BR|FL|IM)_\d{2,4}|(FRR|MRR)_\dX\d{2,4})$/),
-});
+const scopeSchema = officialScopeSchema.extend({ course: courses });
 const rowSchema = scopeSchema.extend({
   id: uuid.optional(), sourceId: uuid.nullish(),
   timeMs: z.number().int().positive().max(2147483647),
 });
+const officialClassesSchema = z.array(officialClassSchema).max(10000);
 const termsSchema = z.object({
   kind: z.enum(["open", "selection", "development"]).optional(),
   requiresEligibilityCheck: z.literal(true).optional(),
@@ -132,11 +126,26 @@ function normalizedTerms(metadata) {
   return Object.fromEntries(Object.entries(terms).sort(([a], [b]) => a.localeCompare(b)));
 }
 
+function normalizedOfficialClasses(metadata) {
+  const entries = metadata?.officialClasses;
+  if (!Array.isArray(entries) || !entries.length) return null;
+  const serialized = entries.flatMap((entry) => {
+    const result = officialClassSchema.safeParse(entry);
+    return result.success ? [JSON.stringify(Object.fromEntries(Object.entries(result.data).sort()))] : [];
+  }).sort();
+  return serialized.length ? serialized.map((entry) => JSON.parse(entry)) : null;
+}
+
 function contentHash(rows, members, effectiveOn) {
+  const officialClasses = members.flatMap(({ course, metadata }) => {
+    const entries = normalizedOfficialClasses(metadata);
+    return entries ? [[course, entries]] : [];
+  }).sort();
   return digest(JSON.stringify([
     rows.map((row) => [scopeKey(row), row.timeMs]).sort(),
     members.map((member) => [member.course, normalizedTerms(member.metadata)]).sort(),
     effectiveOn,
+    ...(officialClasses.length ? [officialClasses] : []),
   ]));
 }
 
@@ -151,9 +160,17 @@ export function compareStandardRows(before, after, beforeMembers = [], afterMemb
       return previous && previous.timeMs !== row.timeMs ? [{ before: previous, after: row }] : [];
     }),
     termsChanged: [...new Set([...beforeMembers, ...afterMembers].map((member) => member.course))].flatMap((course) => {
-      const oldTerms = normalizedTerms(beforeMembers.find((member) => member.course === course)?.metadata);
-      const newTerms = normalizedTerms(afterMembers.find((member) => member.course === course)?.metadata);
-      return JSON.stringify(oldTerms) === JSON.stringify(newTerms) ? [] : [{ course, before: oldTerms, after: newTerms }];
+      const oldMetadata = beforeMembers.find((member) => member.course === course)?.metadata;
+      const newMetadata = afterMembers.find((member) => member.course === course)?.metadata;
+      const oldTerms = normalizedTerms(oldMetadata);
+      const newTerms = normalizedTerms(newMetadata);
+      const oldClasses = normalizedOfficialClasses(oldMetadata);
+      const newClasses = normalizedOfficialClasses(newMetadata);
+      const classesChanged = JSON.stringify(oldClasses) !== JSON.stringify(newClasses);
+      if (!classesChanged && JSON.stringify(oldTerms) === JSON.stringify(newTerms)) return [];
+      return [{ course, before: oldTerms, after: newTerms,
+        ...(classesChanged ? { officialClasses: { before: oldClasses ?? [], after: newClasses ?? [] } } : {}),
+      }];
     }),
   };
 }
@@ -230,12 +247,6 @@ async function createEdition(db, input) {
   `, [input.level, input.season, input.name, district, venue, identityKey]);
   if (!created) throw new RevisionError("conflict", "大会版が既に存在します。大会版を選択し直してください。");
   return readEdition(db, created.id, true);
-}
-
-function validScope(row) {
-  return row.ageMin <= row.ageMax
-    && (row.gradeMin === null) === (row.gradeMax === null)
-    && (row.gradeMin === null || row.gradeMin <= row.gradeMax);
 }
 
 function normalizeRows(input, prior, members, sourceId) {
@@ -344,6 +355,25 @@ function checkRound(members, expectedRound) {
   }
 }
 
+function validateMemberClasses(members, rows) {
+  const nativeRows = new Set(rows.map(scopeKey));
+  for (const member of members) {
+    if (member.metadata?.officialClasses === undefined) continue;
+    const entries = validate(officialClassesSchema, member.metadata.officialClasses);
+    const scopes = new Set();
+    for (const entry of entries) {
+      const key = scopeKey({ ...entry, course: member.course });
+      const hasNativeRow = nativeRows.has(key);
+      if (scopes.has(key) || (entry.timeMs === undefined && !hasNativeRow)
+        || (entry.reference === "printed" && hasNativeRow)) {
+        throw new RevisionError("invalid", "資料掲載値の範囲が重複しているか、注記の対象となる標準記録がありません。");
+      }
+      scopes.add(key);
+    }
+    member.metadata = { ...member.metadata, officialClasses: entries };
+  }
+}
+
 async function rejectReentry(db, editionId, rowHash, hashes, automatic) {
   const { rows: previous } = await db.query(`
     SELECT status, content_hash, source_hashes, effective_on::text AS effective_on,
@@ -445,6 +475,7 @@ export function createStandardRevisionService(pool) {
       const members = makeMembers(input.members ?? [], display?.members ?? [], input.rows);
       checkRound(members, input.edition?.round ?? edition.round);
       const rows = normalizeRows(input.rows, active?.rows ?? [], members, suppliedEvidence.length === 1 ? suppliedEvidence[0].id : null);
+      validateMemberClasses(members, rows);
       const retainedSourceIds = new Set(rows.map((row) => row.sourceId));
       const evidence = [...suppliedEvidence, ...(active?.evidence ?? []).filter((source) =>
         (suppliedEvidence.length === 0 || retainedSourceIds.has(source.id))
@@ -505,8 +536,10 @@ export function createStandardRevisionService(pool) {
       if (input.mode === "automatic") {
         const supplied = revision.evidence.filter((source) => revision.sourceHashes.includes(source.sha256));
         const requiredCourses = edition.courses;
+        const requiresClassReview = revision.members.some(({ metadata }) => normalizedOfficialClasses(metadata))
+          || revision.diff.termsChanged?.some(({ officialClasses }) => officialClasses);
         if (edition.held || !edition.activeRevisionId || revision.origin !== "monitor" || !supplied.length
-          || !revision.rows.length || revision.rows.some((row) => row.timeMs % 10 !== 0)
+          || requiresClassReview || !revision.rows.length || revision.rows.some((row) => row.timeMs % 10 !== 0)
           || supplied.some((source) => source.verification?.passed !== true)
           || requiredCourses.some((course) => !supplied.some((source) =>
             source.verification?.courses?.includes(course)))) {

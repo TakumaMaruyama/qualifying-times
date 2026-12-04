@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import type { Course, Gender, StandardLevel } from "./domain";
+import type { OfficialClass } from "./official-class-schema.mjs";
 
 export type DistrictCode = "hokkaido" | "tohoku" | "kanto" | "hokuriku" | "shinetsu" |
   "tokai" | "kinki" | "chugoku" | "shikoku" | "kyushu";
@@ -104,7 +105,12 @@ export type RevisionDiff = {
   added: RevisionRow[];
   removed: RevisionRow[];
   changed: Array<{ before: RevisionRow; after: RevisionRow }>;
-  termsChanged: Array<{ course: Course; before: StandardEditionTerms | null; after: StandardEditionTerms | null }>;
+  termsChanged: Array<{
+    course: Course;
+    before: StandardEditionTerms | null;
+    after: StandardEditionTerms | null;
+    officialClasses?: { before: OfficialClass[]; after: OfficialClass[] };
+  }>;
 };
 
 export type StandardRevision = {

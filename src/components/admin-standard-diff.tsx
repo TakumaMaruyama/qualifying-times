@@ -1,6 +1,7 @@
 import { formatGrade, formatRegion } from "@/lib/affiliation";
 import { COURSE_LABELS } from "@/lib/course-label";
 import { formatEventCodeLabel } from "@/lib/event";
+import type { OfficialClass } from "@/lib/official-class-schema.mjs";
 import type { RevisionDiff, RevisionScope, StandardEditionTerms } from "@/lib/standard-revisions";
 import { formatStandardTime, safeSourceUrl } from "@/lib/standard-presentation";
 import { formatTimeMs } from "@/lib/time";
@@ -37,6 +38,21 @@ function TermsText({ terms }: { terms: StandardEditionTerms | null }) {
   </ul>;
 }
 
+function OfficialClassText({ course, classes }: { course: RevisionScope["course"]; classes: OfficialClass[] }) {
+  if (!classes.length) return <p>資料掲載値なし</p>;
+  return <ul aria-label="資料掲載値" className="max-h-64 space-y-1 overflow-auto">
+    {classes.map((entry) => {
+      const gender = entry.gender === "M" ? "男子" : "女子";
+      const applicability = entry.reference === "scope_unknown" ? gender : formatScope({ course, ...entry });
+      return <li key={JSON.stringify(entry)}>
+        {formatEventCodeLabel(entry.eventCode)} {applicability} {entry.label}
+        {entry.timeMs === undefined ? null : ` ${formatStandardTime(formatTimeMs(entry.timeMs))}`}
+        {entry.note ? <span className="block text-xs text-zinc-600">{entry.note}</span> : null}
+      </li>;
+    })}
+  </ul>;
+}
+
 export function AdminStandardDiff({ diff }: { diff: RevisionDiff }) {
   const differences = [
     ...diff.changed.map(({ before, after }) => ({ label: "変更", scope: after, before: before.timeMs, after: after.timeMs })),
@@ -46,15 +62,19 @@ export function AdminStandardDiff({ diff }: { diff: RevisionDiff }) {
   return (
     <div className="space-y-2">
       {diff.termsChanged?.length ? <ul className="space-y-2">
-        {diff.termsChanged.map(({ course, before, after }) => <li key={course} className="space-y-1 rounded border border-zinc-200 p-3 text-sm">
+        {diff.termsChanged.map(({ course, before, after, officialClasses }) => <li key={course} className="space-y-1 rounded border border-zinc-200 p-3 text-sm">
           <p className="font-medium">{COURSE_LABELS[course]}の適用条件</p>
           <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <div><dt className="font-medium">変更前</dt><dd><TermsText terms={before} /></dd></div>
             <div><dt className="font-medium">変更後</dt><dd><TermsText terms={after} /></dd></div>
           </dl>
+          {officialClasses ? <dl className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+            <div><dt className="font-medium">資料掲載値の変更前</dt><dd><OfficialClassText course={course} classes={officialClasses.before} /></dd></div>
+            <div><dt className="font-medium">資料掲載値の変更後</dt><dd><OfficialClassText course={course} classes={officialClasses.after} /></dd></div>
+          </dl> : null}
         </li>)}
       </ul> : null}
-      {!differences.length ? <p className="text-sm text-zinc-600">数値の差分はありません。</p> : <>
+      {!differences.length ? <p className="text-sm text-zinc-600">判定用の標準記録に差分はありません。</p> : <>
       <p className="text-sm">変更 {diff.changed.length}件・追加 {diff.added.length}件・削除 {diff.removed.length}件</p>
       <div role="region" aria-label="標準記録の差分" tabIndex={0} className="max-h-96 overflow-auto rounded border border-zinc-200">
         <table className="w-full text-left text-sm">

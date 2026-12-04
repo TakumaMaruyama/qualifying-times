@@ -2,9 +2,9 @@ import { and, asc, eq, gte, inArray, lte, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "@/db/client";
-import { publishedMeets, publishedStandards } from "@/db/schema";
+import { publishedMeets, publishedStandards, standardRevisions } from "@/db/schema";
 import { getDistrict, isPrefectureCode } from "@/lib/affiliation";
-import { COMPARE_AGE_MAX_BUCKET, COMPARE_AGE_MIN, normalizeCompareAges } from "@/lib/compare-age";
+import { normalizeCompareAges } from "@/lib/compare-age";
 import {
   courseSchema,
   genderSchema,
@@ -14,6 +14,7 @@ import {
 } from "@/lib/domain";
 import { BadRequestError } from "@/lib/errors";
 import { compareEventCode } from "@/lib/event";
+import { formatAgeRange, resolveOfficialRows, scopeSchema, targetRange, upperAge, type StandardScope } from "@/lib/official-standards";
 import { matchStandardApplicability, mostSpecificMatches } from "@/lib/standard-applicability";
 import { safeSourceUrl, type PublicStandardTerms, type SearchEvidence, type SearchMeetResult } from "@/lib/standard-presentation";
 import { formatTimeMs } from "@/lib/time";
@@ -61,16 +62,6 @@ const evidenceSchema = z.array(z.object({
   confirmedOn: z.string().nullable().optional(),
   verifiedAt: z.string().nullable().optional(),
 }));
-const scopeSchema = z.object({
-  course: courseSchema,
-  region: z.string().nullable(),
-  gender: genderSchema,
-  ageMin: z.number().int(),
-  ageMax: z.number().int(),
-  gradeMin: z.number().int().nullable(),
-  gradeMax: z.number().int().nullable(),
-  eventCode: z.string(),
-});
 const termsSchema = z.object({
   kind: z.enum(["open", "selection", "development"]).optional(),
   requiresEligibilityCheck: z.literal(true).optional(),
@@ -84,11 +75,16 @@ const termsSchema = z.object({
   qualificationYear: z.number().int().optional(),
   sourceUrl: z.string().optional(),
 });
-type StandardScope = z.infer<typeof scopeSchema>;
 
+// These national series exist in both the original catalog and the verified expansion.
+const NATIONAL_LEGACY_SERIES = [
+  "日本選手権",
+  "日本選手権（ジュニア特例枠）※高校生以下",
+  "ジャパンオープン",
+  "全国JOCジュニアオリンピックカップ夏季水泳競技大会",
+  "全国JOCジュニアオリンピックカップ春季水泳競技大会",
+];
 type Cell = Pick<SearchMeetResult["items"][number], "event_code" | "age">;
-const LEGACY_OPEN_AGE = 99;
-const MAX_STORED_AGE = 120;
 type MatchedCell = Cell & NonNullable<ReturnType<typeof matchStandardApplicability>> & {
   time: string | null;
   held: boolean;
@@ -161,20 +157,6 @@ function appliesToCourse(scope: Course, displayed: Course, requested: Course) {
   return scope === "ANY" || scope === displayed || (displayed === "ANY" && (requested === "ANY" || requested === scope));
 }
 
-function targetRange(age: number) {
-  return {
-    min: age === COMPARE_AGE_MIN ? 0 : age,
-    max: age === COMPARE_AGE_MAX_BUCKET ? MAX_STORED_AGE : age,
-  };
-}
-
-function formatAgeRange(min: number, max: number) {
-  if (min === max) return `${min}歳`;
-  if (min === 0) return `${max}歳以下`;
-  if (max === LEGACY_OPEN_AGE || max >= MAX_STORED_AGE) return `${min}歳以上`;
-  return `${min}〜${max}歳`;
-}
-
 function getMatchForCell(
   items: MatchedCell[],
   cell: Cell,
@@ -185,11 +167,11 @@ function getMatchForCell(
   review: boolean,
 ) {
   const age = targetRange(cell.age);
-  const upperAge = scope.ageMax === LEGACY_OPEN_AGE ? MAX_STORED_AGE : scope.ageMax;
-  if (scope.gender !== input.gender || scope.ageMin > age.max || upperAge < age.min) return;
+  const ageMax = upperAge(scope.ageMax);
+  if (scope.gender !== input.gender || scope.ageMin > age.max || ageMax < age.min) return;
   const match = matchStandardApplicability(scope, input.prefecture, input.grade);
   if (!match) return;
-  const partial = scope.ageMin > age.min || upperAge < age.max;
+  const partial = scope.ageMin > age.min || ageMax < age.max;
   items.push({
     ...cell,
     ...match,
@@ -229,8 +211,35 @@ export async function searchStandards(input: SearchRequest): Promise<SearchRespo
       and editions.course = ${publishedMeets.course}
       and coalesce(editions.district, 'kyushu') = ${district}
   )`;
+  // Some imports have both a migrated catalog identity and a separately verified identity.
+  // Resolve the duplicate before looking at a group's available genders, ages or hold state.
+  const catalogAliases = db.$with("catalog_aliases", {}).as(sql`
+    select legacy.id as catalog_id, verified.id as verified_id, legacy.held, legacy.hold_scopes
+    from ${publishedMeets} as legacy
+    join ${publishedMeets} as verified on verified.level = legacy.level
+      and verified.name = legacy.name and verified.season = legacy.season and verified.course = legacy.course
+      and coalesce(verified.district, 'kyushu') = coalesce(legacy.district, 'kyushu')
+      and legacy.edition_id <> verified.edition_id
+      and (legacy.edition_round is null or verified.edition_round = legacy.edition_round)
+      and (legacy.venue is null or verified.venue = legacy.venue)
+    join ${standardRevisions} as revision on revision.id = verified.revision_id
+    where legacy.level = 'national' and ${inArray(sql`legacy.name`, NATIONAL_LEGACY_SERIES)}
+      and exists (
+        select 1 from ${standardRevisions} as original
+        where original.edition_id = legacy.edition_id and original.origin in ('legacy', 'bootstrap')
+      )
+      and revision.origin in ('manual', 'monitor')
+      and not exists (
+        select 1 from ${standardRevisions} as original
+        where original.edition_id = verified.edition_id and original.origin in ('legacy', 'bootstrap')
+      )
+      and exists (
+        select 1 from jsonb_array_elements(verified.evidence) as proof(entry)
+        where proof.entry->>'verifiedAt' is not null or proof.entry->>'confirmedOn' is not null
+      )
+  `);
 
-  const found = await db
+  const found = await db.with(catalogAliases)
     .select({
       meet: {
         id: publishedMeets.id,
@@ -244,6 +253,10 @@ export async function searchStandards(input: SearchRequest): Promise<SearchRespo
         season: publishedMeets.season,
         held: publishedMeets.held,
         holdScopes: publishedMeets.holdScopes,
+        aliasHolds: sql<unknown[]>`coalesce((
+          select jsonb_agg(hold_scopes) from catalog_aliases
+          where verified_id = ${publishedMeets.id} and held
+        ), '[]'::jsonb)`,
         evidence: publishedMeets.evidence,
         editionVersion: publishedMeets.editionVersion,
         metadata: publishedMeets.metadataJson,
@@ -271,6 +284,7 @@ export async function searchStandards(input: SearchRequest): Promise<SearchRespo
     ))
     .where(and(
       eq(publishedMeets.season, input.season ?? latestEdition),
+      sql`not exists (select 1 from catalog_aliases where catalog_id = ${publishedMeets.id})`,
       inArray(publishedMeets.course, courses),
       affiliatedDistrict ? or(sql`${publishedMeets.level} <> 'kyushu'`, eq(district, affiliatedDistrict.code)) : undefined,
       input.prefecture === undefined || input.prefecture === "46" ? undefined : sql`${publishedMeets.level} <> 'kagoshima'`,
@@ -284,6 +298,10 @@ export async function searchStandards(input: SearchRequest): Promise<SearchRespo
     meet: SearchMeetResult;
     matches: MatchedCell[];
     scopes: StandardScope[];
+    standards: Array<StandardScope & { timeMs: number | null }>;
+    metadata: unknown;
+    wholeEditionHeld: boolean;
+    districtNeedsReview: boolean;
   }>();
 
   for (const { meet, standard } of found) {
@@ -291,10 +309,12 @@ export async function searchStandards(input: SearchRequest): Promise<SearchRespo
     // unselected prefecture in the current UI always requires district review.
     const districtNeedsReview = meet.level === "kyushu" && !affiliatedDistrict
       && (input.prefecture === null || (meet.district !== null && meet.district !== "kyushu"));
-    const parsedScopes = z.array(scopeSchema).safeParse(meet.holdScopes);
-    const wholeEditionHeld = meet.held && (!parsedScopes.success || parsedScopes.data.length === 0);
     let group = grouped.get(meet.id);
     if (!group) {
+      // Retain a same-season catalog hold on every verified counterpart consistent with its known identity.
+      const holdScopes = meet.held ? [meet.holdScopes, ...meet.aliasHolds] : meet.aliasHolds;
+      const parsedHolds = holdScopes.map((value) => z.array(scopeSchema).safeParse(value));
+      const wholeEditionHeld = parsedHolds.some((hold) => !hold.success || hold.data.length === 0);
       const evidence = toPublicEvidence(meet.evidence);
       const terms = toPublicTerms(meet.metadata);
       group = {
@@ -313,8 +333,12 @@ export async function searchStandards(input: SearchRequest): Promise<SearchRespo
           items: [],
         },
         matches: [],
-        scopes: meet.held && parsedScopes.success
-          ? parsedScopes.data.filter((scope) => appliesToCourse(scope.course, meet.course, input.course)) : [],
+        standards: [],
+        metadata: meet.metadata,
+        wholeEditionHeld,
+        districtNeedsReview,
+        scopes: parsedHolds.flatMap((hold) => hold.success ? hold.data : [])
+          .filter((scope) => appliesToCourse(scope.course, meet.course, input.course)),
       };
       if (meet.level === "kagoshima" && meet.name === "桜島カップ" && meet.season === 2026) {
         group.meet.note = "鹿児島県内の選手には、未公認大会や練習会の記録を使える場合があります。";
@@ -327,16 +351,17 @@ export async function searchStandards(input: SearchRequest): Promise<SearchRespo
     if (meet.level === "national" && /日本選手権.*ジュニア特例枠/.test(meet.name)) {
       scope.gradeMax = Math.min(scope.gradeMax ?? 12, 12);
     }
+    group.standards.push(scope);
     for (const age of targetAges) {
       getMatchForCell(
         group.matches, { event_code: scope.eventCode, age }, scope, input, standard.timeMs,
-        wholeEditionHeld || standard.timeMs === null, districtNeedsReview,
+        group.wholeEditionHeld || standard.timeMs === null, districtNeedsReview,
       );
     }
   }
 
   const resultsByEdition = new Map<string, SearchMeetResult[]>();
-  for (const { editionId, level, meet, matches, scopes } of grouped.values()) {
+  for (const { editionId, level, meet, matches, scopes, standards, metadata, wholeEditionHeld, districtNeedsReview } of grouped.values()) {
     for (const scope of scopes) {
       for (const age of targetAges) {
         getMatchForCell(matches, { event_code: scope.eventCode, age }, scope, input, null, true, false);
@@ -353,7 +378,8 @@ export async function searchStandards(input: SearchRequest): Promise<SearchRespo
       compareEventCode(a.event_code, b.event_code) || a.age - b.age,
     );
     if (meet.items.length && meet.items.every((item) => item.status === "held")) meet.terms = null;
-    if (meet.items.length || meet.status === "held") {
+    meet.official_rows = resolveOfficialRows(standards, scopes, metadata, input, targetAges, wholeEditionHeld, districtNeedsReview);
+    if (meet.items.length || meet.official_rows.length || meet.status === "held") {
       results[level].push(meet);
       const editionResults = resultsByEdition.get(editionId);
       if (editionResults) editionResults.push(meet);

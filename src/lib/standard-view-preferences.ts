@@ -11,6 +11,7 @@ export type StandardViewPreferences = {
   level: StandardLevel;
   meetByLevel: Partial<Record<StandardLevel, string>>;
   courseByMeet: Record<string, Course>;
+  variantByMeet?: Record<string, string>;
 };
 
 function defaults(): StandardViewPreferences {
@@ -52,10 +53,16 @@ function normalizePreferences(value: unknown): StandardViewPreferences {
     }
   }
 
+  const variants = isObject(value.variantByMeet)
+    ? Object.entries(value.variantByMeet).filter((entry): entry is [string, string] =>
+      entry[0].startsWith("national:series:") && (entry[1] === "spring" || entry[1] === "summer"))
+    : [];
+
   return {
     level: isLevel(value.level) ? value.level : "national",
     meetByLevel,
     courseByMeet,
+    ...(variants.length ? { variantByMeet: Object.fromEntries(variants) } : {}),
   };
 }
 

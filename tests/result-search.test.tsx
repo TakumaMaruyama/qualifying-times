@@ -74,9 +74,13 @@ describe("result search", () => {
     const user = userEvent.setup();
     render(<Harness />);
     expect((await screen.findByRole("button", { name: "大学大会（水路区分なし）" })).getAttribute("aria-expanded")).toBe("true");
+    const summary = screen.getByText("条件・公式資料");
+    const table = screen.getByRole("table", { name: /参加標準記録/ });
+    expect((summary.parentElement as HTMLDetailsElement).open).toBe(false);
+    expect(table.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(summary);
+    expect((summary.parentElement as HTMLDetailsElement).open).toBe(true);
     expect(screen.getByText("対象校に在学し、学連登録が必要です。")).not.toBeNull();
-    expect(screen.getByRole("table", { name: /参加標準記録/ })).not.toBeNull();
-    expect(screen.getByText("出場資格は公式要項で別途ご確認ください。")).not.toBeNull();
     expect(screen.getByRole("heading", { name: "全国オープン" })).not.toBeNull();
     expect(screen.getByRole("button", { name: "全国杯（短水路・長水路共通）" })).not.toBeNull();
     expect(screen.getByRole("heading", { name: "派遣標準" })).not.toBeNull();
@@ -86,6 +90,64 @@ describe("result search", () => {
     expect(screen.getByText("指定競技会の記録が対象です。")).not.toBeNull();
     expect(screen.getByRole("heading", { name: "強化標準" })).not.toBeNull();
     expect(screen.getByRole("button", { name: /強化指定（長水路）.*適用開始前/ })).not.toBeNull();
+  });
+
+  it("restores the previous JO season and course with class scopes and one card", async () => {
+    const spring = "全国JOCジュニアオリンピックカップ春季水泳競技大会";
+    const summer = "全国JOCジュニアオリンピックカップ夏季水泳競技大会";
+    const previousKey = `national:${summer}（第49回・東京アクアティクスセンター）`;
+    window.localStorage.setItem(STANDARD_VIEW_PREFERENCES_STORAGE_KEY, JSON.stringify({
+      level: "national", meetByLevel: { national: previousKey }, courseByMeet: { [previousKey]: "SCM" },
+    }));
+    const row = { event_code: "FR_50", time: "25.31", age_min: 11, age_max: 12, grade_min: null, grade_max: null, region: null };
+    const fixtures = [
+      { ...meet("national", "LCM", "24.31", 11, spring), official_rows: [{ ...row, time: "24.31" }] },
+      { ...meet("national", "SCM", "25.31", 11, summer), official_rows: [row] },
+      { ...meet("national", "SCM", "23.85", 11, `${summer}（チャンピオンシップ）`),
+        official_rows: [{ ...row, age_min: 0, age_max: 18, time: "23.85", qualification: "review" as const }] },
+    ];
+    vi.stubGlobal("fetch", vi.fn<FetchMock>(() => json(response({ overrides: { national: fixtures } }))));
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    expect((await screen.findByRole("button", { name: /全国\s*1大会/ })).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "夏季" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: /カップ（JO）（短水路）/ }).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByRole("columnheader", { name: "11〜12歳" })).not.toBeNull();
+    expect(screen.getByRole("columnheader", { name: "CS" })).not.toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "11歳" })).toBeNull();
+    await user.click(screen.getByRole("button", { name: "春季" }));
+    expect(screen.getByText("24.31")).not.toBeNull();
+    expect(screen.queryByText("23.85")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "夏季" }));
+    expect(screen.getByText("25.31")).not.toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(STANDARD_VIEW_PREFERENCES_STORAGE_KEY) ?? "{}")).toMatchObject({
+      meetByLevel: { national: "national:series:jo" },
+      courseByMeet: { "national:series:jo": "SCM" },
+      variantByMeet: { "national:series:jo": "summer" },
+    });
+  });
+
+  it("links only the printed-only Konami value and labels the separate CS scope once", async () => {
+    const base = { event_code: "BK_100", age_min: 0, age_max: 120, grade_min: null, grade_max: null, region: null };
+    const konami: SearchMeetResult = {
+      ...meet("national", "SCM", "1:02.83", 11, "コナミオープン水泳競技大会"),
+      terms: { kind: "open", sourceUrl: "https://www.konamiopen.jp/2027/file/information_1st.pdf" },
+      official_rows: [
+        { ...base, age_max: 11, time: "1:01.98", reference: "printed", qualification: "review" },
+        { ...base, time: "1:00.22", class_label: "CS", reference: "scope_unknown", qualification: "review" },
+        { ...base, event_code: "FR_100", time: "55.11", class_label: "CS", reference: "scope_unknown", qualification: "review" },
+      ],
+    };
+    vi.stubGlobal("fetch", vi.fn<FetchMock>(() => json(response({ gender: "F", overrides: { national: [konami] } }))));
+    render(<Harness initial="gender=F&targetAges=11" />);
+
+    const marker = await screen.findByRole("link", { name: "公式資料3ページ（原本表記・要確認）" });
+    expect(marker.parentElement?.textContent).toBe("1:01.98※");
+    expect(marker.getAttribute("href")).toBe("https://www.konamiopen.jp/2027/file/information_1st.pdf#page=3");
+    expect(screen.getByRole("columnheader", { name: /CS.*対象年齢未記載/ })).not.toBeNull();
+    expect(screen.getAllByText("参考・対象年齢未記載")).toHaveLength(1);
+    expect(screen.queryByText("条件あり")).toBeNull();
   });
 
   it("shows the selected region's no-match state", async () => {
@@ -242,7 +304,7 @@ describe("result search", () => {
       expect(screen.getByText("31.11")).not.toBeNull();
       await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
       expect(screen.queryByText("31.11")).toBeNull();
-      expect(screen.getByText("要確認。訂正の確認中です。")).not.toBeNull();
+      expect(screen.getByText("訂正確認中の標準記録があります。")).not.toBeNull();
       await act(async () => { window.dispatchEvent(new Event("focus")); });
       expect(screen.getByText("32.00")).not.toBeNull();
     } finally {

@@ -12,10 +12,13 @@ const database = await PGlite.create();
 const journal = JSON.parse(readFileSync(new URL("../drizzle/meta/_journal.json", import.meta.url), "utf8"));
 const preview = process.argv.includes("--preview");
 const production = preview && process.argv.includes("--production");
+const snapshotIndex = process.argv.indexOf("--snapshot");
+const snapshot = snapshotIndex === -1 ? null : JSON.parse(readFileSync(process.argv[snapshotIndex + 1], "utf8"));
+const baseline = snapshotIndex === -1 ? null : JSON.parse(readFileSync(process.argv[snapshotIndex + 2], "utf8"));
 const applyMigration = (entry) => database.exec(readFileSync(new URL(`../drizzle/${entry.tag}.sql`, import.meta.url), "utf8"));
 const revisionMigrationIndex = journal.entries.findIndex(({ tag }) => tag.endsWith("_standard_revisions"));
 assert.ok(revisionMigrationIndex > 0, "The revision migration must be present");
-const firstMigrations = preview ? journal.entries : journal.entries.slice(0, revisionMigrationIndex);
+const firstMigrations = preview || snapshot ? journal.entries : journal.entries.slice(0, revisionMigrationIndex);
 for (const entry of firstMigrations) await applyMigration(entry);
 // Match pg.Pool's default capacity so concurrent UI searches can use this disposable DB.
 const socket = new PGLiteSocketServer({ db: database, host: "127.0.0.1", port: 55439, maxConnections: 10 });
@@ -47,6 +50,86 @@ function close() {
 process.once("SIGINT", async () => { await close(); process.exit(0); });
 process.once("SIGTERM", async () => { await close(); process.exit(0); });
 
+function storedRows(snapshot) {
+  return snapshot.flatMap(({ standards }) => standards.map((row) => JSON.stringify([
+    row.id, row.meet_id, row.revision_id, row.gender, row.event_code, row.region,
+    row.age_min, row.age_max, row.grade_min, row.grade_max, row.time_ms,
+  ]))).sort();
+}
+
+async function restorePublicSnapshot(snapshot) {
+  const editions = new Map();
+  for (const member of snapshot) {
+    const group = editions.get(member.meet.edition_id) ?? [];
+    group.push(member);
+    editions.set(member.meet.edition_id, group);
+  }
+  for (const members of editions.values()) {
+    const { meet } = members[0];
+    const records = members.flatMap(({ meet, standards }) => standards.map((row) => ({
+      id: row.id, meetId: row.meet_id, course: meet.course, gender: row.gender, eventCode: row.event_code,
+      region: row.region, ageMin: row.age_min, ageMax: row.age_max, gradeMin: row.grade_min, gradeMax: row.grade_max,
+      timeMs: row.time_ms, sourceId: row.source_id, createdAt: row.created_at, updatedAt: row.updated_at,
+    })));
+    const memberRecords = members.map(({ meet }) => ({
+      id: meet.id, course: meet.course, metadata: meet.metadata_json, meetDate: meet.meet_date,
+      meetEndDate: meet.meet_end_date, createdAt: meet.created_at,
+    }));
+    const origin = meet.evidence.some(({ kind }) => kind !== "legacy_reference") ? "manual" : "legacy";
+    await database.query(`INSERT INTO standard_editions
+      (id,level,season,name,venue,district,identity_key,version,held,hold_scopes,updated_at)
+      VALUES ($1,$2,$3,$4,$5,$6,$1::uuid::text,$7,$8,$9,$10)`,
+    [meet.edition_id, meet.level, meet.season, meet.name, meet.venue, meet.district, meet.edition_version,
+      meet.held, meet.hold_scopes === null ? null : JSON.stringify(meet.hold_scopes), meet.updated_at]);
+    await database.query(`INSERT INTO standard_revisions
+      (id,edition_id,base_version,status,origin,actor,reason,effective_on,members,records,evidence,public_evidence,changes)
+      VALUES ($1,$2,0,'published',$3,'snapshot-test','isolated public snapshot',$4,$5,$6,'[]',$7,'{}')`,
+    [meet.revision_id, meet.edition_id, origin, meet.effective_on, JSON.stringify(memberRecords), JSON.stringify(records),
+      JSON.stringify(meet.evidence)]);
+    await database.query(`UPDATE standard_editions
+      SET active_revision_id = $1, display_revision_id = $1 WHERE id = $2`, [meet.revision_id, meet.edition_id]);
+  }
+}
+
+async function verifyPublicSnapshot(baseUrl, snapshot, baseline) {
+  const request = { gender: "M", course: "ANY", prefecture: "46", targetAges: [9, 10, 11, 12, 13, 14, 15, 16, 17] };
+  const response = await fetch(`${baseUrl}/api/search`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(request),
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  const current = await response.json();
+  const old = baseline.results.national.flatMap((meet) => meet.items
+    .filter(({ status }) => status === "review").map((item) => ({ meet, item })));
+  assert.equal(old.length, 945, "The public baseline must contain the reported 945 national review cells");
+  const reasons = {};
+  const unresolved = [];
+  for (const { meet, item } of old) {
+    const result = current.results.national.find(({ meet_id }) => meet_id === meet.meet_id);
+    const min = item.age === 9 ? 0 : item.age;
+    const max = item.age === 17 ? 120 : item.age;
+    const candidateRows = result?.official_rows.filter((row) => !row.reference && row.time !== null
+      && row.event_code === item.event_code && row.age_min <= max && row.age_max >= min) ?? [];
+    if (candidateRows.length === 0) {
+      unresolved.push({ meet: meet.meet_name, course: meet.meet_course, event: item.event_code, age: item.age });
+      continue;
+    }
+    const reason = candidateRows.some((row) => row.grade_min !== null || row.grade_max !== null)
+      ? "grade condition" : item.age_range || candidateRows.some((row) => row.age_min > min || row.age_max < max)
+        ? "age bucket intersects official class" : "other overlapping scope";
+    reasons[reason] = (reasons[reason] ?? 0) + 1;
+  }
+  assert.deepEqual(unresolved, [], "Each legacy review cell must map to a displayed official threshold or conditional candidate");
+  for (const [level, meets] of Object.entries(baseline.results)) {
+    const legacyItems = new Map(current.results[level].map(({ meet_id, items }) => [meet_id, items]));
+    assert.equal(legacyItems.size, meets.length, `${level} legacy meet count`);
+    for (const { meet_id, items } of meets) assert.deepEqual(legacyItems.get(meet_id), items, `${level} ${meet_id} legacy cells`);
+  }
+  const { rows } = await database.query("SELECT to_jsonb(s) AS standard FROM published_standards s");
+  assert.equal(rows.length, 7444, "All published thresholds in the snapshot must be retained");
+  assert.deepEqual(storedRows([{ standards: rows.map(({ standard }) => standard) }]), storedRows(snapshot));
+  console.log(`Public snapshot passed: ${snapshot.length} members, ${rows.length} unchanged stored rows and scopes, ${old.length} legacy national review cells explained by: ${JSON.stringify(reasons)}.`);
+}
+
 try {
   if (preview) {
     const seed = spawn(process.execPath, ["scripts/seed.mjs"], { env, stdio: "inherit" });
@@ -58,6 +141,8 @@ try {
       const [buildCode] = await once(build, "exit");
       assert.equal(buildCode, 0, "Production build must succeed");
     }
+  } else if (snapshot) {
+    await restorePublicSnapshot(snapshot);
   } else {
     // A newer unrelated meet must not hide another meet's latest edition.
     // A newer edition removing an age/gender must not resurrect old rows.
@@ -102,6 +187,8 @@ try {
     console.log("Seeded application search passed.");
     console.log(`Preview with isolated database: ${baseUrl}`);
     await once(app, "exit");
+  } else if (snapshot) {
+    await verifyPublicSnapshot(baseUrl, snapshot, baseline);
   } else {
     async function search(overrides = {}) {
       const response = await fetch(`${baseUrl}/api/search`, {
@@ -128,6 +215,9 @@ try {
     const scm = all.find((meet) => meet.meet_name === "大会A" && meet.meet_course === "SCM");
     assert.equal(scm.meet_season, 2025);
     assert.deepEqual(scm.items.map((item) => item.time), ["00:29.00", "00:29.00"]);
+    assert.deepEqual(scm.official_rows, [{
+      event_code: "FR_50", age_min: 11, age_max: 12, grade_min: null, grade_max: null, region: null, time: "00:29.00",
+    }]);
     assert.ok(all.some((meet) => meet.meet_name === "大会C" && meet.meet_season === 2023));
     for (const meet of all) {
       assert.equal("meet_date" in meet, false);
@@ -179,8 +269,10 @@ try {
         return result.body.results.kyushu.find(({ meet_name }) => meet_name === stage.edition.name);
       };
       const row = (meet, event) => meet?.items.find(({ event_code }) => event_code === event);
+      const official = (meet, event) => meet?.official_rows.filter(({ event_code }) => event_code === event);
       const local = await readTokai("22", 5);
       assert.equal(row(local, "FR_50").time, "00:30.10");
+      assert.deepEqual(official(local, "FR_50").map(({ region, time }) => [region, time]), [["22-in", "00:30.10"]]);
       assert.equal(row(local, "BK_50"), undefined, "An empty entry stays empty; the outside table does not apply");
       assert.equal(local.confirmed_at, null, "A source download is not an inspection");
       assert.equal(local.evidence[0].url, "https://example.org/standards.pdf");
@@ -223,6 +315,9 @@ try {
       assert.equal(row(await readTokai("22", null), "FR_50").status, "review");
       assert.equal(row(await readTokai("22", 6), "FR_50"), undefined);
       assert.equal(row(await readTokai(null, 5), "FR_50").time, null);
+      assert.deepEqual(official(await readTokai(null, 5), "FR_50").map(({ region, time, status }) => [region, time, status]), [
+        [null, "00:35.00", "review"], ["22-in", "00:30.10", "review"], ["22-out", "00:27.50", "review"],
+      ]);
       assert.equal(await readTokai("46", 5), undefined);
 
       const open = await revisions.stageStandardRevision({
@@ -249,6 +344,167 @@ try {
       assert.equal(row(over17, "FR_100").time, null);
       assert.equal(row(over17, "FR_100").age_range, "17〜18歳");
       assert.equal(row(over17, "FR_200").time, "02:12.00");
+      assert.deepEqual(official(over17, "FR_100").map(({ age_min, age_max, time, status }) => [age_min, age_max, time, status]), [
+        [17, 18, "01:01.00", "review"],
+      ]);
+      assert.deepEqual(official(over17, "FR_200").map(({ age_min, age_max, time }) => [age_min, age_max, time]), [
+        [17, 120, "02:12.00"],
+      ]);
+
+      const scope = { gender: "M", ageMin: 0, ageMax: 120, gradeMin: null, gradeMax: null, region: null, eventCode: "FR_50" };
+      const annotated = await revisions.stageStandardRevision({
+        ...stage,
+        edition: { level: "national", season: 2026, name: "公式区分テスト" },
+        members: [{ course: "SCM", metadata: { officialClasses: [
+          { ...scope, label: "CS", note: "対象年齢の記載なし", timeMs: 23120, qualificationReview: true, reference: "scope_unknown" },
+          { ...scope, ageMin: 10, ageMax: 11, eventCode: "BK_50", label: "10〜11歳", note: "原本表記。適用要確認", timeMs: 34920,
+            qualificationReview: true, reference: "printed" },
+          { ...scope, eventCode: "BR_50", label: "オープン", note: "添付注記" },
+        ] } }],
+        rows: [
+          { ...scope, course: "SCM", timeMs: 27500, gradeMin: 7, gradeMax: 9 },
+          { ...scope, course: "SCM", timeMs: 25900, gradeMin: 10, gradeMax: 12 },
+          { ...scope, course: "SCM", eventCode: "BR_50", timeMs: 30120 },
+          { ...scope, course: "SCM", eventCode: "FL_50", region: "46", timeMs: 27510 },
+          { ...scope, course: "SCM", eventCode: "FL_50", region: "kagoshima-in", timeMs: 27810 },
+        ],
+      });
+      const result = await revisions.publishStandardRevision({
+        editionId: annotated.editionId, revisionId: annotated.id, expectedVersion: 0, actor: "test", reason: "publish official classes",
+      });
+      const readAnnotated = async (targetAges = [11], grade = null) => (await search({ targetAges, prefecture: "46", grade }))
+        .body.results.national.find(({ meet_name }) => meet_name === "公式区分テスト");
+      const byClass = await readAnnotated();
+      assert.equal(row(byClass, "FR_50").time, null, "An unselected grade still blocks a legacy threshold");
+      assert.equal(row(byClass, "BK_50"), undefined, "Printed-only values do not enter legacy items");
+      assert.deepEqual(official(byClass, "FR_50").map(({ age_min, age_max, grade_min, grade_max, time, status, qualification, reference }) =>
+        [age_min, age_max, grade_min, grade_max, time, status, qualification, reference]), [
+        [0, 120, null, null, "00:23.12", undefined, "review", "scope_unknown"],
+        [0, 120, 7, 9, "00:27.50", "review", undefined, undefined],
+        [0, 120, 10, 12, "00:25.90", "review", undefined, undefined],
+      ]);
+      assert.equal(official(byClass, "BK_50")[0].reference, "printed");
+      assert.equal(official(byClass, "BR_50")[0].source_note, "添付注記");
+      assert.equal(row(byClass, "FL_50").time, null);
+      assert.deepEqual(official(byClass, "FL_50").map(({ time, status }) => [time, status]), [[null, "review"]],
+        "Conflicting equivalent scopes cannot expose a threshold");
+      assert.equal(official(await readAnnotated([12]), "BK_50").length, 0);
+      const school = await readAnnotated([11], 7);
+      assert.equal(row(school, "FR_50").time, "00:27.50", "Grade-only rules do not infer age from the grade");
+      assert.equal(official(school, "FR_50").length, 2);
+      const metadataEndpoint = `${baseUrl}/api/meets?level=national&season=2026`;
+      const metadataMeet = async () => (await (await fetch(metadataEndpoint)).json()).meets
+        .find(({ name }) => name === "公式区分テスト");
+      assert.equal("officialClasses" in (await metadataMeet()).metadata, false);
+      await revisions.holdStandardEdition({
+        editionId: annotated.editionId, expectedVersion: result.version, actor: "test", reason: "hold official scope",
+        held: true, holdScopes: [{ ...scope, course: "ANY", gradeMin: 7, gradeMax: 9 }],
+      });
+      const heldClass = await readAnnotated([11], 7);
+      assert.ok(official(heldClass, "FR_50").every(({ time, status, class_label }) => time === null && status === "held" && class_label === undefined));
+      assert.equal(official(await readAnnotated([11], 10), "FR_50").find(({ grade_min }) => grade_min === 10).time, "00:25.90");
+      assert.equal("officialClasses" in (await metadataMeet()).metadata, false);
+
+      const legacy = await revisions.stageStandardRevision({
+        ...stage, edition: { level: "national", season: 2026, name: "ジャパンオープン" },
+        members: [{ course: "SCM" }],
+        rows: [
+          { ...scope, course: "SCM", timeMs: 23500 },
+          { ...scope, course: "SCM", eventCode: "BK_100", timeMs: 62900 },
+        ],
+      });
+      const legacyState = await revisions.publishStandardRevision({
+        editionId: legacy.editionId, revisionId: legacy.id, expectedVersion: 0, actor: "test", reason: "bootstrap legacy alias",
+      });
+      await client.query("UPDATE standard_revisions SET origin = 'legacy' WHERE id = $1", [legacy.id]);
+      const richer = await revisions.stageStandardRevision({
+        ...stage,
+        edition: { level: "national", season: 2026, name: "ジャパンオープン", venue: "公式会場", round: "正式版" },
+        members: [{ course: "SCM", metadata: { standardTerms: { round: "正式版" } } }],
+        rows: [{ ...scope, course: "SCM", ageMin: 11, ageMax: 12, timeMs: 25900 }],
+      });
+      const richerState = await revisions.publishStandardRevision({
+        editionId: richer.editionId, revisionId: richer.id, expectedVersion: 0, actor: "test", reason: "publish richer edition", attested: true,
+      });
+      const japanOpen = async (input) => (await search(input)).body.results.national.filter(({ meet_name }) => meet_name === "ジャパンオープン");
+      const verifiedJapanOpen = await japanOpen();
+      assert.deepEqual(verifiedJapanOpen.map(({ edition_id }) => edition_id), [richer.editionId]);
+      assert.equal(official(verifiedJapanOpen[0], "BK_100").length, 0, "Removed events never come back from a legacy identity");
+      assert.deepEqual(await japanOpen({ targetAges: [15] }), [], "A removed age never comes back from a legacy identity");
+      const heldRicher = await revisions.holdStandardEdition({
+        editionId: richer.editionId, expectedVersion: richerState.version, actor: "test", reason: "hold richer edition", held: true,
+      });
+      const heldJapanOpen = await japanOpen({ season: 2026 });
+      assert.deepEqual(heldJapanOpen.map(({ edition_id, status }) => [edition_id, status]), [[richer.editionId, "held"]]);
+      assert.ok(official(heldJapanOpen[0], "FR_50").every(({ time, status }) => time === null && status === "held"));
+      await revisions.holdStandardEdition({
+        editionId: richer.editionId, expectedVersion: heldRicher.version, actor: "test", reason: "release verified hold", held: false,
+      });
+      const heldLegacy = await revisions.holdStandardEdition({
+        editionId: legacy.editionId, expectedVersion: legacyState.version, actor: "test", reason: "hold legacy alias scope", held: true,
+        holdScopes: [{ ...scope, course: "SCM", ageMin: 11, ageMax: 11 }],
+      });
+      const [partialAlias] = await japanOpen({ targetAges: [11] });
+      assert.equal(partialAlias.edition_id, richer.editionId);
+      assert.equal(row(partialAlias, "FR_50").status, "held");
+      assert.ok(official(partialAlias, "FR_50").every(({ time, status }) => time === null && status === "held"));
+      assert.equal(official((await japanOpen({ targetAges: [12] }))[0], "FR_50")[0].time, "00:25.90");
+
+      const alternate = await revisions.stageStandardRevision({
+        ...stage,
+        edition: { level: "national", season: 2026, name: "ジャパンオープン", venue: "第2会場", round: "第2回" },
+        members: [{ course: "SCM", metadata: { standardTerms: { round: "第2回" } } }],
+        rows: [
+          { ...scope, course: "SCM", ageMin: 11, ageMax: 12, timeMs: 26100 },
+          { ...scope, course: "SCM", eventCode: "BR_50", timeMs: 30000 },
+        ],
+      });
+      await revisions.publishStandardRevision({
+        editionId: alternate.editionId, revisionId: alternate.id, expectedVersion: 0, actor: "test", reason: "publish alternate round", attested: true,
+      });
+      const ambiguousAliases = await japanOpen({ targetAges: [11] });
+      assert.deepEqual(new Set(ambiguousAliases.map(({ edition_id }) => edition_id)), new Set([richer.editionId, alternate.editionId]));
+      for (const meet of ambiguousAliases) {
+        assert.equal(row(meet, "FR_50").status, "held", "A scoped legacy hold applies to each plausible counterpart");
+        assert.ok(official(meet, "FR_50").every(({ time, status }) => time === null && status === "held"));
+      }
+      assert.equal(official(ambiguousAliases.find(({ edition_id }) => edition_id === alternate.editionId), "BR_50")[0].time, "00:30.00");
+      assert.deepEqual(new Set((await japanOpen({ targetAges: [12] })).map((meet) => official(meet, "FR_50")[0].time)),
+        new Set(["00:25.90", "00:26.10"]));
+
+      await revisions.holdStandardEdition({
+        editionId: legacy.editionId, expectedVersion: heldLegacy.version, actor: "test", reason: "hold entire legacy alias", held: true,
+      });
+      const wholeAliases = await japanOpen({ targetAges: [12] });
+      assert.equal(wholeAliases.length, 2);
+      assert.ok(wholeAliases.every(({ status }) => status === "held"), "A whole hold applies to each plausible counterpart");
+
+      async function assertDisambiguatedAlias() {
+        const byEdition = new Map((await japanOpen({ targetAges: [12] })).map((meet) => [meet.edition_id, meet]));
+        assert.equal(byEdition.size, 2);
+        assert.equal(byEdition.get(richer.editionId).status, "held");
+        assert.equal(official(byEdition.get(alternate.editionId), "FR_50")[0].time, "00:26.10");
+      }
+      // Represent an old catalog with an explicit venue or round, which the migration stores separately.
+      await client.query("UPDATE standard_editions SET venue = '公式会場' WHERE id = $1", [legacy.editionId]);
+      await assertDisambiguatedAlias();
+      await client.query("UPDATE standard_editions SET venue = NULL WHERE id = $1", [legacy.editionId]);
+      await client.query(`UPDATE standard_revisions
+        SET members = jsonb_set(members, '{0,metadata}', '{"standardTerms":{"round":"正式版"}}') WHERE id = $1`, [legacy.id]);
+      await assertDisambiguatedAlias();
+
+      const nextJapanOpen = await revisions.stageStandardRevision({
+        ...stage,
+        edition: { level: "national", season: 2027, name: "ジャパンオープン" },
+        members: [{ course: "SCM" }],
+        rows: [{ ...scope, course: "SCM", timeMs: 25130 }],
+      });
+      await revisions.publishStandardRevision({
+        editionId: nextJapanOpen.editionId, revisionId: nextJapanOpen.id, expectedVersion: 0, actor: "test", reason: "publish next season",
+      });
+      const [nextOpen] = await japanOpen();
+      assert.equal(nextOpen.edition_id, nextJapanOpen.editionId);
+      assert.equal(official(nextOpen, "FR_50")[0].time, "00:25.13", "A different season does not inherit an alias hold");
 
       for (const round of ["第1回", "第2回"]) {
         const edition = await revisions.stageStandardRevision({
@@ -307,8 +563,10 @@ try {
       const held = await holdResponse.json();
       const affected = await readTokai("22", 5);
       assert.deepEqual(row(affected, "FR_50"), { event_code: "FR_50", age: 11, time: null, status: "held" });
+      assert.ok(official(affected, "FR_50").every(({ time, status }) => time === null && status === "held"));
       assert.equal(row(affected, "FR_100").time, "01:02.00", "Other events stay visible");
       assert.equal(row(await readTokai("23", 5), "FR_50").time, "00:27.50", "The outside table stays visible");
+      assert.equal(official(await readTokai("23", 5), "FR_50")[0].time, "00:27.50");
       assert.equal((await action({ action: "publish", expectedVersion: held.version })).status, 400);
       const approved = await action({ action: "publish", confirmed: true, expectedVersion: held.version });
       assert.equal(approved.status, 200, await approved.clone().text());
