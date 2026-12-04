@@ -69,6 +69,7 @@ export function readExpansionCatalogs(paths, options = {}) {
   for (const path of paths) {
     const { meets } = catalog.parse(JSON.parse(readFileSync(path, "utf8")));
     for (const item of meets) {
+      if (options.includeMeet && !options.includeMeet(item)) continue;
       const { level, season, name, course, district = null, venue = null, meetDate = null, meetDateEnd = null,
         meetMetadata = null, effectiveOn = null } = item;
       const identity = { level, season, name, district, venue, round: meetMetadata?.standardTerms?.round ?? null };

@@ -134,9 +134,17 @@ function rowScope(row: RevisionScope): RevisionScope {
 }
 
 function changedScopes(diff: RevisionDiff, revisions: StandardRevision[]): RevisionScope[] {
-  const changedTerms = new Set(diff.termsChanged?.map(({ course }) => course));
+  const changedTerms = new Set(diff.termsChanged?.filter(({ before, after }) => JSON.stringify(before) !== JSON.stringify(after))
+    .map(({ course }) => course));
   const termsRows = revisions.flatMap(({ rows }) => rows.filter(({ course }) => changedTerms.has(course)));
-  const scopes = [...diff.added, ...diff.removed, ...diff.changed.map(({ before }) => before), ...termsRows].map(rowScope);
+  const classRows = diff.termsChanged?.flatMap(({ course, officialClasses }) => {
+    if (!officialClasses) return [];
+    const previous = new Set(officialClasses.before.map((entry) => JSON.stringify(entry)));
+    const current = new Set(officialClasses.after.map((entry) => JSON.stringify(entry)));
+    return [...officialClasses.before.filter((entry) => !current.has(JSON.stringify(entry))),
+      ...officialClasses.after.filter((entry) => !previous.has(JSON.stringify(entry)))].map((entry) => ({ ...entry, course }));
+  }) ?? [];
+  const scopes = [...diff.added, ...diff.removed, ...diff.changed.map(({ before }) => before), ...termsRows, ...classRows].map(rowScope);
   return [...new Map(scopes.map((scope) => [JSON.stringify(scope), scope])).values()];
 }
 

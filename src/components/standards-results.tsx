@@ -1,13 +1,14 @@
 "use client";
 
 import { Fragment, useId, useState } from "react";
+import { StandardsTable, type TablePart } from "@/components/standards-table";
 import { getDistrict } from "@/lib/affiliation";
 import { STANDARD_LEVELS, type StandardLevel } from "@/lib/domain";
-import { formatCompareAgeLabel } from "@/lib/compare-age";
-import { formatEventCodeLabel } from "@/lib/event";
-import { formatConfirmationDate, groupMeets, resolveGroupCourse, formatStandardTime,
-  NATIONAL_STANDARD_GROUP_LABELS, nationalStandardGroupKind, selectionPeriodStatus, standardCourseLabel,
-  type SearchMeetResult } from "@/lib/standard-presentation";
+import {
+  formatConfirmationDate, groupMeets, resolveGroupCourse, resolveGroupVariant, savedSeriesSelection,
+  NATIONAL_STANDARD_GROUP_LABELS, nationalStandardGroupKind, safeSourceUrl, selectionPeriodStatus,
+  standardCourseLabel, type SearchMeetResult,
+} from "@/lib/standard-presentation";
 import type { StandardViewPreferences } from "@/lib/standard-view-preferences";
 import type { WeeklyMonitorHealth } from "@/lib/weekly-schedule";
 
@@ -24,20 +25,11 @@ const FOCUS = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visi
 
 function weeklyWarning(health: WeeklyMonitorHealth) {
   switch (health.status) {
-    case "unconnected": return "週次監視は本番に未接続です。";
-    case "unavailable": return "週次監視の状態を取得できません。";
+    case "unavailable": return "週次監視の状態を取得できません。最新情報は公式資料をご確認ください。";
     case "incomplete": return "今週の巡回で一部の公式資料を確認できませんでした。";
     case "missed": return "月曜10時までに今週の巡回が完了しませんでした。";
     default: return null;
   }
-}
-
-function SourceDates({ source }: { source: NonNullable<SearchMeetResult["evidence"]>[number] }) {
-  const dates = [
-    source.observedAt ? `取得 ${formatConfirmationDate(source.observedAt)}` : null,
-    source.recordedAt ? `登録 ${formatConfirmationDate(source.recordedAt)}` : null,
-  ].filter(Boolean);
-  return dates.length ? <span className="block text-xs">{dates.join(" ／ ")}</span> : null;
 }
 
 function canShowKagoshima(prefecture: string | null | undefined) {
@@ -56,17 +48,87 @@ export function resolveAvailablePreferences(preferences: StandardViewPreferences
     preferences = { ...preferences, level: "national" };
   }
   const groups = displayGroups(preferences.level, data.results[preferences.level]);
-  const group = groups.find((item) => item.key === preferences.meetByLevel[preferences.level]) ?? groups[0];
+  const storedKey = preferences.meetByLevel[preferences.level];
+  const legacy = savedSeriesSelection(storedKey);
+  const group = groups.find((item) => item.key === storedKey || item.key === legacy?.groupKey) ?? groups[0];
   if (!group) return preferences;
-  const course = resolveGroupCourse(group, preferences.courseByMeet[group.key]);
-  if (group.key === preferences.meetByLevel[preferences.level] && course.meet_course === preferences.courseByMeet[group.key]) {
+  const storedVariant = preferences.variantByMeet?.[group.key];
+  const variant = resolveGroupVariant(group, storedVariant ?? (group.key === legacy?.groupKey ? legacy.variantKey : undefined));
+  const storedCourse = preferences.courseByMeet[group.key]
+    ?? (storedKey && group.key === legacy?.groupKey ? preferences.courseByMeet[storedKey] : undefined);
+  const course = resolveGroupCourse(variant ?? group, storedCourse);
+  const coursePreference = variant?.label ? storedCourse ?? course.meet_course : course.meet_course;
+  const variantKey = variant?.label ? storedVariant ?? variant.key : undefined;
+  if (group.key === storedKey && coursePreference === preferences.courseByMeet[group.key] && variantKey === storedVariant) {
     return preferences;
   }
   return {
     ...preferences,
     meetByLevel: { ...preferences.meetByLevel, [preferences.level]: group.key },
-    courseByMeet: { ...preferences.courseByMeet, [group.key]: course.meet_course },
+    courseByMeet: {
+      ...preferences.courseByMeet,
+      [group.key]: coursePreference,
+    },
+    ...(variantKey ? { variantByMeet: { ...preferences.variantByMeet, [group.key]: variantKey } } : {}),
   };
+}
+
+function ChoiceButton({ active, children, onClick }: {
+  active: boolean;
+  children: string;
+  onClick: () => void;
+}) {
+  return <button type="button" aria-pressed={active} onClick={onClick}
+    className={`min-h-11 min-w-20 rounded-md border px-2.5 text-sm font-medium ${FOCUS} ${active ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300 bg-white text-zinc-700 hover:bg-zinc-50"}`}>
+    {children}
+  </button>;
+}
+
+function ConditionsAndSources({ parts, monitoringUnconnected }: { parts: TablePart[]; monitoringUnconnected: boolean }) {
+  const meets = parts.flatMap(({ meet }) => meet ? [meet] : []);
+  const sources = new Map<string, { title: string; url?: string }>();
+  const conditions = new Set<string>();
+  for (const { label, meet } of parts) {
+    if (!meet) continue;
+    for (const source of meet.evidence ?? []) {
+      const url = safeSourceUrl(source.url);
+      sources.set(url ?? source.title, { title: source.title, url });
+    }
+    if (meet.status === "held") continue;
+    const terms = meet.terms;
+    if (terms?.eligibility) conditions.add(terms.eligibility);
+    if (terms?.selection) conditions.add(terms.selection);
+    if (terms?.tie && terms.tie !== "unknown") conditions.add(`標準と同タイムは${terms.tie === "allowed" ? "可" : "不可"}。`);
+    if (terms?.qualificationYear && terms.qualificationYear !== meet.meet_season) {
+      conditions.add(`指定資格級は${terms.qualificationYear}年度。`);
+    }
+    const period = terms?.eligibilityPeriod;
+    if (period) conditions.add(`適用期間 ${period.start.replaceAll("-", "/")}〜${period.end.replaceAll("-", "/")}（${selectionPeriodStatus(period)}）`);
+    if (meet.note) conditions.add(meet.note);
+    if (label === "CS" && !terms?.eligibility && meet.official_rows?.some((row) => row.reference !== "scope_unknown")) {
+      conditions.add("CSの出場資格は大会要項をご確認ください。");
+    }
+    for (const row of meet.official_rows ?? []) {
+      if (row.source_note && row.status !== "held") conditions.add(row.source_note);
+    }
+    const termsUrl = safeSourceUrl(terms?.sourceUrl);
+    if (termsUrl && !sources.has(termsUrl)) sources.set(termsUrl, { title: "適用条件の公式資料", url: termsUrl });
+  }
+  const confirmedAt = meets.flatMap((meet) => meet.confirmed_at ? [meet.confirmed_at] : []).sort().at(-1);
+  return <details className="border-t border-zinc-100 text-sm text-zinc-700">
+    <summary className={`min-h-11 cursor-pointer rounded-md px-4 py-3 font-medium ${FOCUS}`}>条件・公式資料</summary>
+    <div className="space-y-2 px-4 pb-4 text-xs leading-relaxed">
+      {conditions.size ? <ul className="space-y-1">{[...conditions].map((condition) => <li key={condition}>{condition}</li>)}</ul> : null}
+      {sources.size ? <ul className="space-y-1">
+        {[...sources].map(([key, { title, url }]) => <li key={key}>
+          {url ? <a href={url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{title}</a> : title}
+        </li>)}
+      </ul> : null}
+      {confirmedAt ? <p>原本の照合 {formatConfirmationDate(confirmedAt)}</p> : null}
+      {monitoringUnconnected ? <p>週次監視は本番に未接続です。</p> : null}
+      {!conditions.size && !sources.size && !confirmedAt && !monitoringUnconnected ? <p>条件・出典の記録はありません。</p> : null}
+    </div>
+  </details>;
 }
 
 export function StandardsResults({ data, prefecture, preferences, onPreferencesChange }: {
@@ -87,11 +149,7 @@ export function StandardsResults({ data, prefecture, preferences, onPreferencesC
 
   return (
     <section aria-label="大会の標準記録" className="min-w-0 space-y-3">
-      {monitorWarning ? (
-        <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-          {monitorWarning} 最新情報は大会の公式資料をご確認ください。
-        </p>
-      ) : null}
+      {monitorWarning ? <p role="status" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{monitorWarning}</p> : null}
       <div role="group" aria-label="地域" className={`grid gap-2 ${visibleLevels.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
         {visibleLevels.map((level) => (
           <button key={level} type="button" aria-pressed={preferences.level === level}
@@ -109,114 +167,73 @@ export function StandardsResults({ data, prefecture, preferences, onPreferencesC
       </p> : null}
       {groups.map((group, index) => {
         const open = activeKey === group.key && closedKey !== group.key;
-        const selected = resolveGroupCourse(group, preferences.courseByMeet[group.key]);
-        const terms = selected.status === "held" || selected.items.every((item) => item.status === "held")
-          ? null : selected.terms;
+        const variant = resolveGroupVariant(group, preferences.variantByMeet?.[group.key]);
+        const courses = (variant ?? group).courses;
+        const selected = resolveGroupCourse({ courses }, preferences.courseByMeet[group.key]);
+        const parts = variant ? variant.categories.map(({ label }, categoryIndex): TablePart => ({
+          label,
+          meet: variant.editions[categoryIndex].find((meet) => meet.meet_course === selected.meet_course),
+        })) : [{ label: "", meet: selected }];
+        const activeMeets = parts.flatMap(({ meet }) => meet ? [meet] : []);
         const kind = nationalStandardGroupKind(group);
         const previousGroup = groups[index - 1];
         const national = preferences.level === "national";
         const showGroupTitle = national && (!previousGroup || nationalStandardGroupKind(previousGroup) !== kind);
-        const showPeriodStatus = terms?.kind === "selection" || terms?.kind === "development";
-        const period = terms?.eligibilityPeriod;
-        const showEligibility = terms?.requiresEligibilityCheck === true || showPeriodStatus;
-        const standardLabel = kind === "selection" ? "派遣標準記録" : kind === "development" ? "強化標準記録" : "参加標準記録";
         const courseLabel = standardCourseLabel(selected);
         const heading = national ? `${group.name}（${courseLabel}）` : group.name;
+        const standardLabel = kind === "selection" ? "派遣標準記録" : kind === "development" ? "強化標準記録" : "参加標準記録";
+        const period = activeMeets.find((meet) => meet.terms?.eligibilityPeriod)?.terms?.eligibilityPeriod;
+        const partialOrFullHold = activeMeets.some((meet) => meet.status === "held" || (meet.official_rows ?? meet.items).some((row) => row.status === "held"));
+        const hasTimes = activeMeets.some((meet) => (meet.official_rows ?? meet.items).length);
+        const round = activeMeets.find((meet) => meet.meet_round)?.meet_round;
         const titleId = `${id}-${index}-title`;
         const panelId = `${id}-${index}-panel`;
         return <Fragment key={group.key}>
           {showGroupTitle ? <h2 className="px-1 pt-1 text-sm font-semibold text-zinc-700">{NATIONAL_STANDARD_GROUP_LABELS[kind]}</h2> : null}
-          <article className="min-w-0 overflow-hidden rounded-lg border border-zinc-200 bg-white">
-            <h2>
-              <button type="button" id={titleId} aria-expanded={open} aria-controls={panelId}
+          <article className="min-w-0 rounded-lg border border-zinc-200 bg-white">
+            <h3>
+              <button id={titleId} type="button" aria-expanded={open} aria-controls={panelId}
                 onClick={(event) => {
                   const button = event.currentTarget;
                   setClosedKey(open ? group.key : null);
-                  onPreferencesChange(resolveAvailablePreferences({ ...preferences, meetByLevel: { ...preferences.meetByLevel, [preferences.level]: group.key } }, data, prefecture));
-                  // Collapsing a long preceding table can move the new heading above the viewport.
-                  if (!open) requestAnimationFrame(() => {
-                    if (button.getBoundingClientRect().top < 0) button.scrollIntoView({ block: "start", behavior: "smooth" });
-                  });
+                  onPreferencesChange(resolveAvailablePreferences({
+                    ...preferences, meetByLevel: { ...preferences.meetByLevel, [preferences.level]: group.key },
+                  }, data, prefecture));
+                  if (!open) requestAnimationFrame(() => button.scrollIntoView?.({ block: "nearest" }));
                 }}
-                className={`flex min-h-14 w-full items-center justify-between gap-3 px-4 py-3 text-left text-base font-semibold hover:bg-zinc-50 ${FOCUS}`}>
-                <span>{heading}{showPeriodStatus ? <span className="mt-0.5 block text-xs font-normal text-zinc-600">{selectionPeriodStatus(period)}</span> : null}</span>
+                className={`flex min-h-14 w-full items-center justify-between gap-3 rounded-lg px-3 py-3 text-left text-base font-semibold hover:bg-zinc-50 sm:px-4 ${FOCUS}`}>
+                <span>{heading}{period ? <span className="mt-0.5 block text-xs font-normal text-zinc-600">{selectionPeriodStatus(period)}</span> : null}</span>
                 <span aria-hidden="true" className="shrink-0 text-xl font-normal text-zinc-500">{open ? "−" : "+"}</span>
               </button>
-            </h2>
+            </h3>
             <div id={panelId} role="region" aria-labelledby={titleId} hidden={!open} className="border-t border-zinc-200">
-              {group.courses.length > 1 ? (
-                <div role="group" aria-label={`${group.name}の水路`} className="flex gap-2 p-3">
-                  {group.courses.map((course) => (
-                    <button key={course.meet_course} type="button" aria-pressed={selected.meet_course === course.meet_course}
-                      onClick={() => onPreferencesChange({ ...preferences, courseByMeet: { ...preferences.courseByMeet, [group.key]: course.meet_course } })}
-                      className={`min-h-11 rounded-md border px-4 py-2 text-sm font-medium ${FOCUS} ${selected.meet_course === course.meet_course ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-300 text-zinc-700 hover:bg-zinc-50"}`}>
-                      {standardCourseLabel(course)}
-                    </button>
-                  ))}
+              {open ? <>
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 sm:px-4">
+                  <p className="text-sm font-medium text-zinc-700">
+                    {selected.meet_season}年度{round ? `・${round}` : ""}{!national ? `・${courseLabel}` : ""}
+                  </p>
+                  {group.variants && group.variants.length > 1 ? <div role="group" aria-label="開催時期" className="flex flex-wrap gap-1.5">
+                    {group.variants.map(({ key, label }) => <ChoiceButton key={key} active={variant?.key === key}
+                      onClick={() => onPreferencesChange({
+                        ...preferences, variantByMeet: { ...preferences.variantByMeet, [group.key]: key },
+                      })}>{label ?? ""}</ChoiceButton>)}
+                  </div> : variant?.label ? <span className="text-sm text-zinc-700">{variant.label}</span> : null}
+                  {courses.length > 1 ? <div role="group" aria-label={`${group.name}の水路`} className="flex flex-wrap gap-1.5">
+                    {courses.map((course) => <ChoiceButton key={course.meet_course} active={selected.meet_course === course.meet_course}
+                      onClick={() => onPreferencesChange({
+                        ...preferences, courseByMeet: { ...preferences.courseByMeet, [group.key]: course.meet_course },
+                      })}>{standardCourseLabel(course)}</ChoiceButton>)}
+                  </div> : null}
                 </div>
-              ) : <p className="px-4 py-3 text-sm text-zinc-600">{courseLabel}の{standardLabel}</p>}
-              {showEligibility ? <div className="space-y-1 border-y border-amber-100 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-                <p className="font-semibold">{showPeriodStatus ? "標準記録に到達しても、選考・指定は確定しません。" : "出場資格は公式要項で別途ご確認ください。"}</p>
-                {terms?.eligibility ? <p>{terms.eligibility}</p> : null}
-              </div> : null}
-              <div className="space-y-1 border-y border-zinc-100 px-4 py-3 text-sm text-zinc-600">
-                <p>{selected.meet_season}年度・原本の照合 {formatConfirmationDate(selected.confirmed_at)}</p>
-                {selected.monitoring ? <p>監視の最終取得成功 {formatConfirmationDate(selected.monitoring.last_success_at)}</p> : null}
-                {selected.monitoring?.unavailable ? <p className="font-medium text-amber-900">公式サイトを監視できていません。公開済みの確認日時と公式資料をご確認ください。</p> : null}
-                {selected.evidence?.length ? <ul className="space-y-1">
-                  {selected.evidence.map((source, index) => <li key={`${source.title}-${index}`}>
-                    {source.url ? <a href={source.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{source.title}</a> : source.title}
-                    <SourceDates source={source} />
-                  </li>)}
-                </ul> : <p>出典の記録なし</p>}
-                {terms?.round ? <p>区分 {terms.round}</p> : null}
-                <p>標準記録と同タイム {terms?.tie === "allowed" ? "可" : terms?.tie === "not_allowed" ? "不可" : "要確認"}</p>
-                {terms?.qualificationYear ? <p>指定資格級 {terms.qualificationYear}年度</p> : null}
-                {!showEligibility && terms?.eligibility ? <p>{terms.eligibility}</p> : null}
-                {period ? <p>適用期間 {period.start.replaceAll("-", "/")}〜{period.end.replaceAll("-", "/")}（{selectionPeriodStatus(period)}）</p> : null}
-                {terms?.selection ? <p>{terms.selection}</p> : null}
-                {terms?.sourceUrl ? <a href={terms.sourceUrl} target="_blank" rel="noopener noreferrer" className="inline-block underline">適用条件の公式資料</a> : null}
-                {selected.note ? <p>{selected.note}</p> : null}
-                {selected.status === "held" || selected.items.some((item) => item.status === "held") ? (
-                  <p role="status" className="font-medium text-amber-900">要確認。訂正の確認中です。</p>
-                ) : null}
-                {selected.status === "review" || selected.items.some((item) => item.status === "review") ? (
-                  <p className="font-medium text-amber-900">「要確認」の項目は、所属や学年などの条件を選び、公式資料でご確認ください。複数年齢にまたがる学年条件は、年齢を1つに絞ると確認できます。</p>
-                ) : null}
-                <p>参加・派遣には、大会要項の資格や選考条件も適用されます。</p>
-              </div>
-              {selected.items.length ? <div role="region" aria-label={`${group.name}の記録表（横にスクロールできます）`} tabIndex={0} className={`max-w-full overflow-x-auto overscroll-x-contain ${FOCUS}`}>
-                <table className="w-full border-collapse text-base tabular-nums">
-                  <caption className="sr-only">
-                    {group.name}・{courseLabel}・{data.gender === "M" ? "男子" : "女子"}の{standardLabel}
-                  </caption>
-                  <thead>
-                    <tr className="border-b border-zinc-200 bg-zinc-50 text-sm">
-                      <th scope="col" className="sticky left-0 z-10 min-w-32 bg-zinc-50 px-4 py-3 text-left">種目</th>
-                      {data.targetAges.map((age) => <th scope="col" key={age} className="min-w-24 whitespace-nowrap px-4 py-3 text-right">{formatCompareAgeLabel(age)}</th>)}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {Array.from(new Set(selected.items.map((item) => item.event_code))).map((eventCode) => {
-                      const times = new Map(selected.items.filter((item) => item.event_code === eventCode).map((item) => [item.age, item]));
-                      return (
-                        <tr key={eventCode} className="border-b border-zinc-100 last:border-b-0">
-                          <th scope="row" className="sticky left-0 z-10 bg-white px-4 py-3 text-left text-sm font-normal">{formatEventCodeLabel(eventCode)}</th>
-                          {data.targetAges.map((age) => {
-                            const item = times.get(age);
-                            return <td key={age} className="whitespace-nowrap px-4 py-3 text-right font-medium">
-                              {item?.status ? <span className="text-sm text-amber-900">要確認
-                                {item.age_range ? <span className="block text-xs">対象 {item.age_range}</span> : null}
-                              </span>
-                                : item?.time ? formatStandardTime(item.time) : <span aria-label="標準記録なし">—</span>}
-                            </td>;
-                          })}
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div> : null}
+                <StandardsTable name={group.name} caption={`${group.name}・${variant?.label ? `${variant.label}・` : ""}${courseLabel}・${data.gender === "M" ? "男子" : "女子"}の${standardLabel}`}
+                  parts={parts} compareCategories={Boolean(variant && !variant.label && parts.length > 1)} splitJoEvents={Boolean(variant?.label)} />
+                {!hasTimes && !partialOrFullHold ? <p className="px-4 py-2 text-sm text-zinc-600">該当する標準記録はありません。</p> : null}
+                {partialOrFullHold || activeMeets.some((meet) => meet.monitoring?.unavailable) ? <div className="space-y-1 px-4 py-2 text-xs font-medium text-amber-900">
+                  {partialOrFullHold ? <p role="status">訂正確認中の標準記録があります。</p> : null}
+                  {activeMeets.some((meet) => meet.monitoring?.unavailable) ? <p>公式サイトの更新を確認できていません。</p> : null}
+                </div> : null}
+                <ConditionsAndSources key={`${variant?.key ?? ""}:${selected.meet_course}`} parts={parts} monitoringUnconnected={data.monitorHealth?.status === "unconnected"} />
+              </> : null}
             </div>
           </article>
         </Fragment>;

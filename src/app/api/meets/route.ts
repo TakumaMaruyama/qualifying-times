@@ -9,8 +9,9 @@ import { BadRequestError } from "@/lib/errors";
 function publicMeetMetadata(value: unknown, fullHold: boolean) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const metadata = value as Record<string, unknown>;
-  if (!fullHold) return metadata;
-  return Object.fromEntries(Object.entries(metadata).filter(([key]) => key !== "standardTerms"));
+  return Object.fromEntries(Object.entries(metadata).filter(([key]) =>
+    key !== "officialClasses" && (!fullHold || key !== "standardTerms"),
+  ));
 }
 
 export async function GET(request: NextRequest) {

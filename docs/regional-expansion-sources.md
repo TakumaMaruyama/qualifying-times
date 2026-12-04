@@ -2,7 +2,7 @@
 
 確認日 2026年12月4日。対象は監視台帳の地域25大会と共通オープン2大会。2027年1〜2月開催でも、2026年度登録を使用する大会は2026年度に含めた。
 
-新規の2026年度カタログは23大会・24表、3,706行。西日本年齢別の既存版の照合用204行と、全九州SC春季の2025年度180行は別ファイルに置いた。[新規カタログ](../data/expansion/regional.json)・[西日本年齢別](../data/expansion/regional-correction-western.json)・[2025年度](../data/expansion/regional-archive.json)
+新規の2026年度カタログは23大会・24表、判定用3,706行。第42回コナミオープンは別途、原本の掲載値66件を公式標準表に表示します。西日本年齢別の既存版の照合用204行と、全九州SC春季の2025年度180行は別ファイルに置いた。[新規カタログ](../data/expansion/regional.json)・[西日本年齢別](../data/expansion/regional-correction-western.json)・[2025年度](../data/expansion/regional-archive.json)
 
 | 地域 | 対象 | 行数 | 照合範囲と一次資料 |
 | --- | --- | ---: | --- |
@@ -32,7 +32,7 @@
 | 九州 | 九州ジュニア水泳競技大会 第58回 | 136 | 8月31日版。年齢は会場変更前の9月19日基準。15歳の中3への具体値は表に明記されていない。 確認頁 1・2。[標準表](https://www.fukuoka-swim.com/wp-content/uploads/2026/08/【福岡県開催】2026年度第58回九州ジュニア水泳競技大会実施要項_20260831.pdf) |
 | 九州 | 九州カップ 第47回 | 保留 | 参加標準の公表を確認。開催要項の公開待ちで水路・同タイム等の条件は保留。 [公式資料](https://www.fukuoka-swim.com/4026702/) |
 | 共通 | 東京スイミングセンター優秀選手招待水泳競技大会 第57回 | 332 | 別表2と新旧要項。男女・年齢別。年齢と種目によって未公認・練習タイムが認められる。 確認頁 1。[標準表](https://tokyo-swim.org/wp/wp-content/uploads/2025/10/26.57invitation_swim_record.pdf)・[要項](https://tokyo-swim.org/wp/wp-content/uploads/2025/10/26.57invitation_swim_info1.pdf) |
-| 共通 | コナミオープン水泳競技大会 第42回 | 370 | 長短各185行。年齢未指定のCS、表記に疑義のある女子11歳以下短水路100m背泳ぎ、女子15〜16歳長水路200m平泳ぎを保留。 確認頁 1・3・4。[標準表](https://www.konamiopen.jp/2027/file/information_1st.pdf) |
+| 共通 | コナミオープン水泳競技大会 第42回 | 370 | 判定用の長短各185行。公式標準表にはCS各32件、主催者確認が必要な原本掲載値各1件も表示。確認頁 1・3・4。[標準表](https://www.konamiopen.jp/2027/file/information_1st.pdf)・[照合と版の切替](./konami-open-42-verification.md) |
 
 ## 照合と表現
 

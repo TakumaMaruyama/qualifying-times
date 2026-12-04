@@ -235,7 +235,42 @@ try {
   const unrelated = await api.findStandardEdition({ level: "national", season: 2026, name, venue: "乙会場" });
   assert.equal(unrelated.version, 1);
   assert.equal(unrelated.held, false);
-  console.log("Revision integration passed: lossless baseline, isolation by year and venue, exact times, original storage, repeated candidates, stale writes, scoped hold, future date, conditions-only change, withdrawal and rollback.");
+
+  const { course, ...applicability } = scope;
+  const annotation = { ...applicability, label: "区分A" };
+  const printed = { ...applicability, eventCode: "BK_100", timeMs: 61980, reference: "printed",
+    label: "原本掲載値", note: "参加資格は要確認", qualificationReview: true };
+  const classCandidate = (entries, extra = {}) => api.stageStandardRevision({
+    ...context, ...target, expectedVersion: targetState.version, rows: [fifty, { ...hundred, timeMs: 62040 }], evidence: [],
+    members: [{ course, metadata: { officialClasses: entries } }], ...extra,
+  });
+  await assert.rejects(() => classCandidate([{ ...printed, timeMs: 61981 }]), { code: "invalid" });
+  await assert.rejects(() => classCandidate([{ ...printed, qualificationReview: false }]), { code: "invalid" });
+  await assert.rejects(() => classCandidate([{ ...printed, eventCode: "FR_50" }]), { code: "invalid" });
+  await assert.rejects(() => classCandidate([{ ...annotation, eventCode: "BK_100" }]), { code: "invalid" });
+  await assert.rejects(() => classCandidate([printed, printed]), { code: "invalid" });
+  const unverifiedClasses = await classCandidate([annotation, printed]);
+  assert.equal(unverifiedClasses.diff.changed.length, 0);
+  assert.equal(unverifiedClasses.diff.termsChanged[0].officialClasses.after.length, 2);
+  await assert.rejects(() => confirm(unverifiedClasses.id), { code: "unverified" });
+  const withClasses = await classCandidate([printed, annotation], { evidence: [manualSource] });
+  assert.equal(withClasses.contentHash, unverifiedClasses.contentHash, "Reordering a class table leaves the hash unchanged");
+  targetState = await confirm(withClasses.id);
+  const inheritedClasses = await api.stageStandardRevision({
+    ...context, ...target, origin: "monitor", expectedVersion: targetState.version,
+    rows: [fifty, { ...hundred, timeMs: 62050 }], evidence: [evidence("source class monitor")],
+  });
+  assert.equal(inheritedClasses.members.find((member) => member.course === course).metadata.officialClasses.length, 2);
+  await assert.rejects(() => api.publishStandardRevision({ ...target, revisionId: inheritedClasses.id,
+    expectedVersion: targetState.version, mode: "automatic" }), { code: "unverified" });
+  const removedClasses = await classCandidate([], { evidence: [manualSource] });
+  assert.notEqual(removedClasses.contentHash, withClasses.contentHash);
+  assert.equal(removedClasses.contentHash, beforeSplit.contentHash, "A revision with no classes keeps the historical hash format");
+  assert.deepEqual(removedClasses.diff.termsChanged[0].officialClasses.after, []);
+  targetState = await confirm(removedClasses.id);
+  assert.equal(targetState.activeRevisionId, removedClasses.id);
+
+  console.log("Revision integration passed: baseline fidelity, exact times, source storage, stale writes, holds, publication, source-only classes, withdrawal and rollback.");
 } finally {
   await db.close();
 }
