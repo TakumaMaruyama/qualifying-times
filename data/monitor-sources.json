@@ -5,7 +5,17 @@
     "title": "北海道ジュニア室内",
     "url": "https://hokkaido-swim.com/公式公認競技会日程/",
     "mode": "watch",
-    "match": "ジュニア室内"
+    "match": "ジュニア室内",
+    "documents": [
+      {
+        "title": "第33回北海道ジュニア室内 要項・参加標準",
+        "url": "https://hokkaido-swim.com/wp-content/uploads/2026/03/3.19-2026年度北海道ジュニア室内要項0319.pdf",
+        "pages": [
+          1,
+          3
+        ]
+      }
+    ]
   },
   {
     "group": "regional",
@@ -50,7 +60,17 @@
     "title": "東北ジュニア",
     "url": "https://tohokuswim.net/aomori/?page_id=5494",
     "mode": "watch",
-    "match": "ジュニア"
+    "match": "ジュニア",
+    "documents": [
+      {
+        "title": "第52回東北ジュニア 要項・参加標準",
+        "url": "https://tohokuswim.net/aomori/wp/wp-content/uploads/2026/02/20260509_第52回東北ジュニア選手権水泳競技大会要項.pdf",
+        "pages": [
+          1,
+          3
+        ]
+      }
+    ]
   },
   {
     "group": "regional",
@@ -152,7 +172,17 @@
     "id": "kinki-sc",
     "title": "近畿SC選手権",
     "url": "https://sc-kinki.net/bp-2026-3-13/",
-    "mode": "watch"
+    "mode": "watch",
+    "documents": [
+      {
+        "title": "第42回JSCA近畿SC選手権地区対抗 開催要項",
+        "url": "https://sc-kinki.net/wp-content/uploads/2026/03/第42回JSCA近畿SC選手権地区対抗水泳競技大会開催要項0305-1.pdf",
+        "pages": [
+          1,
+          2
+        ]
+      }
+    ]
   },
   {
     "group": "regional",
@@ -215,6 +245,15 @@
         "title": "日本SC協会高知地域 競技会情報",
         "url": "https://sc-shikoku.net/kochi/?page_id=13"
       }
+    ],
+    "documents": [
+      {
+        "title": "四国SC対抗 参加標準訂正表",
+        "url": "https://sc-shikoku.net/wp-content/uploads/2026/03/2025-5-hyoujyun-teisei.pdf",
+        "pages": [
+          1
+        ]
+      }
     ]
   },
   {
@@ -222,7 +261,16 @@
     "id": "shikoku-children",
     "title": "四国学童選手権",
     "url": "https://www.swim-kochi.org/meet/id/cml4zh8qt000ca0x9gtwhv6vk",
-    "mode": "watch"
+    "mode": "watch",
+    "documents": [
+      {
+        "title": "第55回四国学童選手権 大会要項",
+        "url": "https://nzprheefai1ubld0.public.blob.vercel-storage.com/files/mfle04el.pdf",
+        "pages": [
+          1
+        ]
+      }
+    ]
   },
   {
     "group": "regional",
@@ -239,6 +287,15 @@
       {
         "title": "日本SC協会高知地域 競技会情報",
         "url": "https://sc-shikoku.net/kochi/?page_id=13"
+      }
+    ],
+    "documents": [
+      {
+        "title": "新年フェス四国 参加標準訂正表",
+        "url": "https://sc-shikoku.net/wp-content/uploads/2026/10/2026年度四国大会参加標準記録2026.3.10訂正分.pdf",
+        "pages": [
+          1
+        ]
       }
     ]
   },
@@ -292,6 +349,12 @@
         "title": "全九州SC夏季 競技会情報",
         "url": "https://www.oita-swim.com/swim/2026/All-KyushuSC/20260730-31.html"
       }
+    ],
+    "documents": [
+      {
+        "title": "第49回全九州SC夏季 別府会場要項",
+        "url": "https://www.oita-swim.com/swim/2026/All-KyushuSC/20260730-31_Outline.pdf"
+      }
     ]
   },
   {
@@ -299,7 +362,17 @@
     "id": "kyushu-junior",
     "title": "九州ジュニア",
     "url": "https://www.fukuoka-swim.com/kyushujunior2026/",
-    "mode": "watch"
+    "mode": "watch",
+    "documents": [
+      {
+        "title": "第58回九州ジュニア 8月31日版実施要項",
+        "url": "https://www.fukuoka-swim.com/wp-content/uploads/2026/08/【福岡県開催】2026年度第58回九州ジュニア水泳競技大会実施要項_20260831.pdf",
+        "pages": [
+          1,
+          2
+        ]
+      }
+    ]
   },
   {
     "group": "regional",
@@ -329,7 +402,20 @@
     "id": "tokyo-sc-invitational",
     "title": "東京SC招待",
     "url": "https://tokyo-swim.org/?p=21685",
-    "mode": "watch"
+    "mode": "watch",
+    "documents": [
+      {
+        "title": "第57回東京SC招待 参加標準記録",
+        "url": "https://tokyo-swim.org/wp/wp-content/uploads/2025/10/26.57invitation_swim_record.pdf",
+        "pages": [
+          1
+        ]
+      },
+      {
+        "title": "第57回東京SC招待 大会要項",
+        "url": "https://tokyo-swim.org/wp/wp-content/uploads/2025/10/26.57invitation_swim_info1.pdf"
+      }
+    ]
   },
   {
     "group": "shared",
@@ -358,21 +444,48 @@
     "id": "national-high-school-2026",
     "title": "2026年度 日本高等学校選手権",
     "url": "https://aquatics.or.jp/swim/japan_record/2026/03/",
-    "mode": "watch"
+    "mode": "watch",
+    "documents": [
+      {
+        "title": "第94回日本高等学校選手権 大会要項",
+        "url": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/03/26-10-1_高校総体・高校選手権（インターハイ）（競泳）_260315.pdf",
+        "pages": [
+          6
+        ]
+      }
+    ]
   },
   {
     "group": "national",
     "id": "national-middle-school-2026",
     "title": "2026年度 全国中学校水泳競技大会",
     "url": "https://aquatics.or.jp/swim/japan_record/2026/04/",
-    "mode": "watch"
+    "mode": "watch",
+    "documents": [
+      {
+        "title": "第66回全国中学校水泳競技大会 8月改訂要項",
+        "url": "https://swim.zenchuu.jp/cms/wp-content/uploads/2026/08/第６６回全国中学校水泳競技大会（広島大会）ver.2.pdf",
+        "pages": [
+          4
+        ]
+      }
+    ]
   },
   {
     "group": "national",
     "id": "national-university-2026",
     "title": "2026年度 日本学生選手権",
     "url": "https://aquatics.or.jp/swim/japan_record/2026/06/",
-    "mode": "watch"
+    "mode": "watch",
+    "documents": [
+      {
+        "title": "第102回日本学生選手権 大会要項",
+        "url": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/03/26-15-1_日本学生選手権（インカレ）（競泳）_260617.pdf",
+        "pages": [
+          2
+        ]
+      }
+    ]
   },
   {
     "group": "national",
@@ -382,6 +495,35 @@
     "mode": "watch",
     "pages": [
       1
+    ],
+    "documents": [
+      {
+        "title": "第102回日本選手権 6月17日版大会要項",
+        "url": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/03/26-04_日本選手権（競泳）_260617.pdf",
+        "pages": [
+          2
+        ]
+      }
+    ]
+  },
+  {
+    "group": "national",
+    "id": "japan-championship-2027",
+    "title": "第103回 日本選手権・ジュニア特例枠",
+    "url": "https://aquatics.or.jp/tournament/66319/",
+    "mode": "watch",
+    "scope": {
+      "season": 2027,
+      "round": 103
+    },
+    "documents": [
+      {
+        "title": "第103回日本選手権 大会要項",
+        "url": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/12/27-01_日本選手権（競泳）1127訂正）.pdf",
+        "pages": [
+          2
+        ]
+      }
     ]
   },
   {
@@ -438,6 +580,7 @@
         "LCM"
       ]
     },
+    "notificationOnly": true,
     "match": "夏季",
     "notices": [
       {
@@ -451,6 +594,13 @@
         "url": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/03/2026標準記録_夏季ＪＯ_260315.pdf",
         "pages": [
           1
+        ]
+      },
+      {
+        "title": "第49回夏季JO 7月版大会要項",
+        "url": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/07/49回JO競泳.pdf",
+        "pages": [
+          2
         ]
       }
     ],
@@ -504,7 +654,17 @@
         "SCM",
         "LCM"
       ]
-    }
+    },
+    "notificationOnly": true,
+    "documents": [
+      {
+        "title": "第49回春季JO 11月22日改訂大会要項",
+        "url": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/09/49回春季JO大会要項修正2026.1122）.pdf",
+        "pages": [
+          3
+        ]
+      }
+    ]
   },
   {
     "group": "qualification",
@@ -759,7 +919,16 @@
     "id": "jsf-development",
     "title": "日本水泳連盟 2026年度インター・ナショナル強化標準",
     "url": "https://aquatics.or.jp/committee_news/56717/",
-    "mode": "watch"
+    "mode": "watch",
+    "documents": [
+      {
+        "title": "2026年度インターナショナル・ナショナル選手標準記録",
+        "url": "https://aquatics.or.jp/fwp/wp-content/uploads/2025/11/2026年度インターナショナル・ナショナル選手標準記録-11.6現在.pdf",
+        "pages": [
+          1
+        ]
+      }
+    ]
   },
   {
     "group": "selection",
@@ -775,6 +944,10 @@
         "pages": [
           1
         ]
+      },
+      {
+        "title": "令和9年度国際大会選手選考方法",
+        "url": "https://aquatics.or.jp/fwp/wp-content/uploads/2026/11/令和9年度国際大会選手選考方法-2026.11.18現在.pdf"
       }
     ]
   },

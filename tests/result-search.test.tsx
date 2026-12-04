@@ -52,10 +52,40 @@ describe("result search", () => {
     const user = userEvent.setup();
     render(<Harness />);
 
-    expect((await screen.findByRole("button", { name: /全国大会/ })).getAttribute("aria-expanded")).toBe("true");
+    expect((await screen.findByRole("button", { name: "全国大会（短水路）" })).getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText("59.87")).not.toBeNull();
     await user.click(screen.getByRole("button", { name: "長水路" }));
+    expect(screen.getByRole("button", { name: "全国大会（長水路）" }).getAttribute("aria-expanded")).toBe("true");
     expect(screen.getByText("1:01.23")).not.toBeNull();
+  });
+
+  it("distinguishes common and unspecified courses and marks selection and student eligibility", async () => {
+    const fixtures: SearchMeetResult[] = [
+      { ...meet("national", "ANY", "31.11", 11, "大学大会"), meet_id: "college",
+        terms: { requiresEligibilityCheck: true, eligibility: "対象校に在学し、学連登録が必要です。" } },
+      { ...meet("national", "ANY", "32.22", 11, "全国杯"), meet_id: "open",
+        terms: { kind: "open", bothCourses: true } },
+      { ...meet("national", "LCM", "33.33", 11, "国内選考"), meet_id: "selection",
+        terms: { kind: "selection", eligibilityPeriod: { start: "1900-01-01", end: "1900-12-31" }, selection: "指定競技会の記録が対象です。" } },
+      { ...meet("national", "LCM", "34.44", 11, "強化指定"), meet_id: "development",
+        terms: { kind: "development", eligibilityPeriod: { start: "2999-01-01", end: "2999-12-31" } } },
+    ];
+    vi.stubGlobal("fetch", vi.fn<FetchMock>(() => json(response({ overrides: { national: fixtures } }))));
+    const user = userEvent.setup();
+    render(<Harness />);
+    expect((await screen.findByRole("button", { name: "大学大会（水路区分なし）" })).getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByText("対象校に在学し、学連登録が必要です。")).not.toBeNull();
+    expect(screen.getByRole("table", { name: /参加標準記録/ })).not.toBeNull();
+    expect(screen.getByText("出場資格は公式要項で別途ご確認ください。")).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "全国オープン" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: "全国杯（短水路・長水路共通）" })).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "派遣標準" })).not.toBeNull();
+    await user.click(screen.getByRole("button", { name: /国内選考（長水路）.*適用期間終了/ }));
+    expect(screen.getByText("適用期間 1900/01/01〜1900/12/31（適用期間終了）")).not.toBeNull();
+    expect(screen.getByRole("table", { name: /派遣標準記録/ })).not.toBeNull();
+    expect(screen.getByText("指定競技会の記録が対象です。")).not.toBeNull();
+    expect(screen.getByRole("heading", { name: "強化標準" })).not.toBeNull();
+    expect(screen.getByRole("button", { name: /強化指定（長水路）.*適用開始前/ })).not.toBeNull();
   });
 
   it("shows the selected region's no-match state", async () => {

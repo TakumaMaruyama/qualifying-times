@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 import { HomeSearchMode } from "@/components/home-search-mode";
 import { SearchForm } from "@/components/search-form";
+import { AFFILIATION_STORAGE_KEY } from "@/lib/affiliation";
 import { COMPARE_AGE_OPTIONS, formatCompareAgeLabel } from "@/lib/compare-age";
 import {
   SEARCH_HISTORY_STORAGE_KEY,
@@ -21,6 +22,19 @@ afterEach(() => {
 });
 
 describe("search entry", () => {
+  it("saves the first affiliation selection and restores it on return", async () => {
+    const user = userEvent.setup();
+    const initial = render(<SearchForm />);
+    const selection = screen.getByLabelText("所属都道府県") as HTMLSelectElement;
+    expect(selection.value).toBe("");
+    await user.selectOptions(selection, "46");
+    await user.click(screen.getByRole("button", { name: "検索する" }));
+    expect(window.localStorage.getItem(AFFILIATION_STORAGE_KEY)).toBe("46");
+    expect(router.push).toHaveBeenCalledOnce();
+    initial.unmount();
+    render(<SearchForm />);
+    await waitFor(() => expect((screen.getByLabelText("所属都道府県") as HTMLSelectElement).value).toBe("46"));
+  });
   it("starts with all ages, supports individual changes and restores all with one button", async () => {
     const user = userEvent.setup();
     render(<SearchForm />);

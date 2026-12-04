@@ -15,7 +15,7 @@ export function formatScope(scope: RevisionScope) {
     : scope.ageMax >= 99 ? `${scope.ageMin}歳以上`
     : formatRange(scope.ageMin, scope.ageMax, (value) => `${value}歳`);
   const grade = scope.gradeMin !== null || scope.gradeMax !== null
-    ? formatRange(scope.gradeMin ?? 1, scope.gradeMax ?? 12, formatGrade)
+    ? formatRange(scope.gradeMin ?? 1, scope.gradeMax ?? 13, formatGrade)
     : null;
   return [COURSE_LABELS[scope.course], formatRegion(scope.region), scope.gender === "M" ? "男子" : "女子", age, grade]
     .filter(Boolean).join(" / ");
@@ -29,6 +29,9 @@ function TermsText({ terms }: { terms: StandardEditionTerms | null }) {
     <li>同タイム {terms.tie === "allowed" ? "可" : terms.tie === "not_allowed" ? "不可" : "要確認"}</li>
     {terms.qualificationYear ? <li>指定資格級 {terms.qualificationYear}年度</li> : null}
     {terms.eligibility ? <li>{terms.eligibility}</li> : null}
+    {terms.kind === "selection" ? <li>派遣標準</li> : null}
+    {terms.bothCourses ? <li>短水路・長水路共通</li> : null}
+    {terms.eligibilityPeriod ? <li>対象記録の期間 {terms.eligibilityPeriod.start}〜{terms.eligibilityPeriod.end}</li> : null}
     {terms.selection ? <li>{terms.selection}</li> : null}
     {source ? <li><a className="underline" href={source} target="_blank" rel="noopener noreferrer">適用条件の公式資料</a></li> : null}
   </ul>;

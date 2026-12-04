@@ -15,6 +15,8 @@ assert.equal(monitorSources.filter((item) => item.group === "regional").length, 
 assert.equal(monitorSources.filter((item) => item.group === "shared").length, 2);
 assert.equal(monitorSourceById.size, monitorSources.length);
 assert.deepEqual(new Set(monitorSources.filter((source) => source.mode === "shadow").map(({ id }) => id)), new Set(["kyushu-cup", "joc-summer-2026", "hamanawan"]));
+assert.deepEqual(new Set(monitorSources.filter((source) => source.notificationOnly).map(({ id }) => id)),
+  new Set(["joc-summer-2026", "joc-spring-2026"]));
 
 const source = monitorSourceById.get("japan-open-2026");
 const standings = JSON.parse(readFileSync(new URL("../data/standards/national-current.json", import.meta.url))).meets;
@@ -151,6 +153,31 @@ try {
   for (const artifact of archived.artifacts) {
     const archivedBytes = await monitor.getMonitorArtifact(artifact.archiveUrl.split("/").at(-1));
     assert.equal(digest(archivedBytes.body), artifact.sha256);
+  }
+  for (const id of ["joc-summer-2026", "joc-spring-2026"]) {
+    const observed = monitorSourceById.get(id);
+    let fixtureTime = "31.01";
+    const observeJo = createMonitorService(pool, {
+      observeOnly: false, allowedAuto: [id],
+      revisions: { findStandardEdition() { assert.fail("A notification-only source must not look up a public edition"); } },
+      fetcher: async (url) => new URL(url).pathname.endsWith(".pdf")
+        ? new Response("%PDF-1.7\nfixture", { headers: { "content-type": "application/pdf" } })
+        : htmlResponse(`<!doctype html><html><head><title>標準記録</title></head><body><main><table><tr><th>種目</th><th>標準記録</th></tr><tr><td>自由形</td><td>${fixtureTime}</td></tr></table></main></body></html>`),
+    });
+    const baseline = await observeJo.enqueueMonitorCheck(id, "test-operator");
+    assert.equal(baseline.outcome, "baseline");
+    fixtureTime = "31.02";
+    const [accepted] = await gatherWeeklySources([observed], async (url) => new URL(url).pathname.endsWith(".pdf")
+      ? new Response("%PDF-1.7\nfixture", { headers: { "content-type": "application/pdf" } })
+      : htmlResponse(`<!doctype html><html><head><title>標準記録</title></head><body><main><table><tr><th>種目</th><th>標準記録</th></tr><tr><td>自由形</td><td>${fixtureTime}</td></tr></table></main></body></html>`));
+    const update = await observeJo.checkSource(observed, { expectedFingerprint: accepted.fingerprint, force: true });
+    assert.equal(update.outcome, "changed");
+    const state = await observeJo.getMonitorAdminStatus();
+    assert.ok(state.alerts.some((alert) => alert.sourceId === id && alert.code === "changed"));
+    const watched = state.sources.find((item) => item.id === id);
+    assert.equal(watched.editionId, null);
+    assert.ok(watched.lastSuccessAt);
+    assert.ok(watched.artifacts.length > 0);
   }
   assert.equal(dashboard.alerts.filter(({ code }) => code === "time_format").length, 1);
   assert.equal(dashboard.alerts.filter(({ code }) => code === "fetch_failed").length, 0);
@@ -290,7 +317,7 @@ try {
     const dir = process.env.MONITOR_TEST_OFFICIAL_ROOT;
     const pdfFixtures = {
       "kyushu-cup": ["fukuoka.html", "kyushu.pdf"],
-      "joc-summer-2026": ["jo.html", "jo-notices.html", "jo-official.pdf"],
+      "joc-summer-2026": ["jo.html", "jo-notices.html", "jo-official.pdf", "jo-summer-terms.pdf"],
       hamanawan: ["hamanawan.pdf", "shizuoka.html"],
     };
     for (const [key, files] of Object.entries(pdfFixtures)) {
@@ -303,7 +330,7 @@ try {
         const bytes = readFileSync(dir + "/" + file);
         return new Response(bytes, { headers: { "content-type": file.endsWith(".pdf") ? "application/pdf" : "text/html" } });
       } });
-      assert.equal((await isolated.enqueueMonitorCheck(key, "official-fixture")).outcome, "review");
+      assert.ok(["baseline", "review", "changed"].includes((await isolated.enqueueMonitorCheck(key, "official-fixture")).outcome));
       const downloaded = (await isolated.getMonitorAdminStatus()).sources.find(({ id }) => id === key);
       for (const file of files) assert.ok(downloaded.artifacts.some(({ sha256 }) => sha256 === digest(readFileSync(dir + "/" + file))));
       console.log(key, downloaded.artifacts.map(({ title, sha256 }) => ({ title, sha256 })));

@@ -72,6 +72,11 @@ const scopeSchema = z.object({
   eventCode: z.string(),
 });
 const termsSchema = z.object({
+  kind: z.enum(["open", "selection", "development"]).optional(),
+  requiresEligibilityCheck: z.literal(true).optional(),
+  bothCourses: z.literal(true).optional(),
+  eligibilityPeriod: z.object({ start: z.iso.date(), end: z.iso.date() })
+    .refine(({ start, end }) => start <= end).optional(),
   round: z.string().optional(),
   tie: z.enum(["allowed", "not_allowed", "unknown"]).optional(),
   eligibility: z.string().optional(),
