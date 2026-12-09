@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useSearchParams } from "next/navigation";
 
 import { AffiliationField } from "@/components/affiliation-field";
@@ -11,6 +11,7 @@ import { StandardsResults, resolveAvailablePreferences, type StandardsSearchResp
 import { formatGrade, readAffiliation, writeAffiliation } from "@/lib/affiliation";
 import { formatCourseStandardRecordLabel } from "@/lib/course-label";
 import { cleanLegacySearchStorage, readLastSearchInput, writeLastSearchInput } from "@/lib/last-search-input";
+import { resultHref } from "@/lib/mns-embed";
 import { JSF_QUALIFICATION_URL } from "@/lib/qualification";
 import { buildResultQuery, parseResultConditions, type ResultConditions } from "@/lib/result-conditions";
 import { readViewPreferences, writeViewPreferences } from "@/lib/standard-view-preferences";
@@ -22,16 +23,17 @@ const REFRESH_INTERVAL_MS = 30_000;
 const SEARCH_TIMEOUT_MS = 15_000;
 const SEARCH_ERROR = "最新の標準記録を確認できませんでした。通信状況を確認して、もう一度お試しください。";
 
-function replaceQuery(query: string) {
-  // Next.js synchronizes native history changes with useSearchParams, without navigation or scrolling.
-  window.history.replaceState(null, "", `/result?${query}`);
-}
-
-export function ResultClient() {
+export function ResultClient({ embedded = false }: { embedded?: boolean }) {
   const params = useSearchParams();
   const hydrated = useSyncExternalStore(subscribe, getClientSnapshot, getServerSnapshot);
+  const replaceQuery = useCallback((query: string) => {
+    // Next.js synchronizes native history changes with useSearchParams.
+    window.history.replaceState(null, "", resultHref(query, embedded));
+  }, [embedded]);
   if (!hydrated) return <p role="status">読み込み中...</p>;
-  return <ResultSearch query={params.toString()} onQueryChange={replaceQuery} />;
+  const query = new URLSearchParams(params.toString());
+  if (embedded) query.delete("embed");
+  return <ResultSearch query={query.toString()} onQueryChange={replaceQuery} embedded={embedded} />;
 }
 
 type SearchResponse = { key: string; attempt: number } & (
@@ -39,7 +41,9 @@ type SearchResponse = { key: string; attempt: number } & (
   | { data?: never; error: string }
 );
 
-export function ResultSearch({ query, onQueryChange }: { query: string; onQueryChange: (query: string) => void }) {
+export function ResultSearch({ query, onQueryChange, embedded = false }: {
+  query: string; onQueryChange: (query: string) => void; embedded?: boolean;
+}) {
   const [savedInput] = useState(readLastSearchInput);
   const { conditions, error: conditionError } = useMemo(() => parseResultConditions(query, savedInput), [query, savedInput]);
   const [preferences, setPreferences] = useState(readViewPreferences);
@@ -140,7 +144,8 @@ export function ResultSearch({ query, onQueryChange }: { query: string; onQueryC
   return (
     <div className="min-w-0 space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-2xl font-bold">標準記録</h1>
+        <h1 className={embedded ? "sr-only" : "text-2xl font-bold"}>標準記録</h1>
+        {embedded && <Link href="/?embed=mns&edit=1" className="inline-flex min-h-12 items-center underline underline-offset-4">検索条件へ戻る</Link>}
         <a href={JSF_QUALIFICATION_URL} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-sm text-zinc-600 underline underline-offset-4">資格級（公式）</a>
       </header>
       <section aria-label="検索条件" className="rounded-lg border border-zinc-200 bg-white p-4">
@@ -178,7 +183,7 @@ export function ResultSearch({ query, onQueryChange }: { query: string; onQueryC
       </div> : null}
       {currentResponse?.data ? <StandardsResults key={requestKey} data={currentResponse.data} prefecture={prefecture} preferences={preferences} onPreferencesChange={setPreferences} /> : null}
       <DisplayHelp />
-      <footer className="text-right"><Link href="/admin/import" className="inline-flex min-h-11 items-center text-xs text-zinc-500 underline underline-offset-4">管理者ログイン</Link></footer>
+      {!embedded && <footer className="text-right"><Link href="/admin/import" className="inline-flex min-h-11 items-center text-xs text-zinc-500 underline underline-offset-4">管理者ログイン</Link></footer>}
     </div>
   );
 }

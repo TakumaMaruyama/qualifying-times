@@ -9,14 +9,15 @@ import { SearchControls } from "@/components/search-controls";
 import { readAffiliation, writeAffiliation } from "@/lib/affiliation";
 import { type Gender } from "@/lib/domain";
 import { COMPARE_AGE_OPTIONS } from "@/lib/compare-age";
-import { writeLastSearchInput } from "@/lib/last-search-input";
+import { readLastSearchInput, writeLastSearchInput } from "@/lib/last-search-input";
+import { resultHref } from "@/lib/mns-embed";
 import { buildResultQuery, type ResultConditions } from "@/lib/result-conditions";
 
 type FormValues = Pick<ResultConditions, "gender" | "targetAges">;
 
 const INITIAL_VALUES: FormValues = { gender: "M", targetAges: [...COMPARE_AGE_OPTIONS] };
 
-export function SearchForm() {
+export function SearchForm({ embedded = false, useSavedValues = false }: { embedded?: boolean; useSavedValues?: boolean } = {}) {
   const router = useRouter();
   const [values, setValues] = useState<FormValues>(INITIAL_VALUES);
   const [ageError, setAgeError] = useState<string | null>(null);
@@ -25,9 +26,11 @@ export function SearchForm() {
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
       setPrefecture(readAffiliation());
+      const saved = useSavedValues ? readLastSearchInput() : null;
+      if (saved) setValues({ gender: saved.gender, targetAges: saved.targetAges });
     });
     return () => window.cancelAnimationFrame(frame);
-  }, []);
+  }, [useSavedValues]);
 
   const updateControls = (next: { gender: Gender; targetAges: number[] }) => {
     setValues((current) => ({ ...current, ...next }));
@@ -42,7 +45,7 @@ export function SearchForm() {
     }
     const stored: ResultConditions = { ...values, course: "ANY" };
     writeLastSearchInput(stored);
-    router.push(`/result?${buildResultQuery(stored)}`);
+    router.push(resultHref(buildResultQuery(stored), embedded));
   };
 
   return (

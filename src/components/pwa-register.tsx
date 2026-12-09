@@ -4,7 +4,7 @@ import { useEffect } from "react";
 
 export function PwaRegister() {
   useEffect(() => {
-    if (!("serviceWorker" in navigator)) {
+    if (window.self !== window.top || new URLSearchParams(window.location.search).get("embed") === "mns" || !("serviceWorker" in navigator)) {
       return;
     }
 

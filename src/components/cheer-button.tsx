@@ -187,7 +187,7 @@ export function CheerButton({ compact = false }: { compact?: boolean }) {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm font-semibold">みんなの頑張り累計 <span className="text-emerald-700" aria-live="polite">{count}</span></p>
-            <p className="text-xs text-zinc-700">1日1回、みんなで積み上げよう</p>
+            <p className="text-xs text-zinc-700">応援は1日1回です。</p>
           </div>
           <button type="button" onClick={onCheerClick} disabled={!enabled}
             className="min-h-11 rounded bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-zinc-400">
@@ -198,7 +198,7 @@ export function CheerButton({ compact = false }: { compact?: boolean }) {
         <>
           <h2 className="text-lg font-semibold">みんなの頑張り累計</h2>
           <p className="text-3xl font-bold text-emerald-700" aria-live="polite">{count}</p>
-          <p className="text-sm text-zinc-700">1日1回、みんなで積み上げよう</p>
+          <p className="text-sm text-zinc-700">応援は1日1回です。</p>
           <button type="button" onClick={onCheerClick} disabled={!enabled}
             className="min-h-11 rounded bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-zinc-400">
             {buttonLabel}

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { SearchForm } from "@/components/search-form";
 import { cleanLegacySearchStorage, readLastSearchInput } from "@/lib/last-search-input";
 import { JSF_QUALIFICATION_URL } from "@/lib/qualification";
+import { resultHref } from "@/lib/mns-embed";
 import { buildResultQuery } from "@/lib/result-conditions";
 
 type SearchMode = "standard" | "qualification";
@@ -32,17 +33,17 @@ function getExplicitQuery(): string {
   return conditions.toString();
 }
 
-export function HomeSearchMode() {
+export function HomeSearchMode({ embedded = false, editing = false }: { embedded?: boolean; editing?: boolean } = {}) {
   const router = useRouter();
   const [mode, setMode] = useState<SearchMode>("standard");
   const explicitQuery = useSyncExternalStore(subscribe, getExplicitQuery, () => "");
   const storedQuery = useSyncExternalStore(subscribe, getStoredQuery, () => "");
-  const query = explicitQuery || storedQuery;
+  const query = editing ? "" : explicitQuery || storedQuery;
 
   useEffect(cleanLegacySearchStorage, []);
   useEffect(() => {
-    if (query) router.replace(`/result?${query}`);
-  }, [query, router]);
+    if (query) router.replace(resultHref(query, embedded));
+  }, [embedded, query, router]);
 
   if (query) return null;
 
@@ -67,22 +68,18 @@ export function HomeSearchMode() {
       </div>
 
       {mode === "standard" ? (
-        <SearchForm />
+        <SearchForm embedded={embedded} useSavedValues={editing} />
       ) : (
         <div className="space-y-3 rounded-lg border border-zinc-200 bg-white p-6">
           <h2 className="text-lg font-semibold">資格級検索（公式サイト）</h2>
-          <p className="text-sm text-zinc-700">
-            日本水泳連盟の資格級は公式ページで最新情報を確認してください。
-          </p>
           <a
             href={JSF_QUALIFICATION_URL}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex rounded bg-zinc-900 px-4 py-2 text-sm font-medium text-white hover:bg-zinc-700"
           >
-            日本水泳連盟 資格級ページを開く
+            日本水泳連盟で最新の資格級を見る
           </a>
-          <p className="break-all text-xs text-zinc-600">{JSF_QUALIFICATION_URL}</p>
         </div>
       )}
     </section>
